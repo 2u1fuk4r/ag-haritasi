@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070b14">
+<title>Ağ Haritası · NetMap</title>
+<style>
+:root{
+ --bg:#070b14;--bg2:#0a101d;--card:#0e1628;--card2:#121c33;--line:#1c2840;--line2:#26344f;
+ --tx:#e2e8f0;--tx2:#9aa8c3;--tx3:#64748b;--acc:#38bdf8;--acc2:#818cf8;
+ --crit:#ef4444;--high:#f97316;--med:#eab308;--low:#3b82f6;--info:#64748b;--ok:#22c55e;
+ --r:14px;--mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--tx);font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:var(--acc);text-decoration:none}
+svg.i{width:18px;height:18px;flex:none}
+.mono{font-family:var(--mono);font-size:12.5px}
+.muted{color:var(--tx2)}
+.dim{color:var(--tx3)}
+/* ---------- uygulama iskeleti ---------- */
+#app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+#nav{background:var(--bg2);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 18px}
+.brand .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#0ea5e9,#6366f1);display:grid;place-items:center;box-shadow:0 6px 20px -6px #38bdf880}
+.brand .logo svg{width:20px;height:20px;color:#fff}
+.brand b{display:block;font-size:15px;letter-spacing:.2px}
+.brand small{color:var(--tx3);font-size:11.5px}
+.nv{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:10px;color:var(--tx2);border:0;background:none;text-align:left;width:100%;font-weight:500}
+.nv:hover{background:#ffffff08;color:var(--tx)}
+.nv.on{background:linear-gradient(90deg,#38bdf81f,#38bdf805);color:#e0f2fe;box-shadow:inset 2px 0 0 var(--acc)}
+.nv .cnt{margin-left:auto;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--line2);color:var(--tx)}
+.nv .cnt.c{background:#7f1d1d;color:#fecaca}
+.navsp{flex:1}
+.navfoot{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:4px}
+main{min-width:0;display:flex;flex-direction:column}
+#top{display:flex;align-items:center;gap:12px;padding:14px 22px;border-bottom:1px solid var(--line);background:rgba(7,11,20,.85);backdrop-filter:blur(8px);position:sticky;top:0;z-index:20;flex-wrap:wrap}
+#top h2{margin:0;font-size:18px;font-weight:650}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:12px;background:var(--card2);border:1px solid var(--line2);color:var(--tx2);white-space:nowrap}
+.chip.live{color:#bae6fd;border-color:#0c4a6e;background:#082f49}
+.chip.ok{color:#bbf7d0;border-color:#14532d;background:#052e16}
+.chip.bad{color:#fecaca;border-color:#7f1d1d;background:#450a0a}
+.pulse{width:8px;height:8px;border-radius:50%;background:#22d3ee;animation:pl 1.4s infinite}
+@keyframes pl{0%{box-shadow:0 0 0 0 #22d3ee99}70%{box-shadow:0 0 0 8px #22d3ee00}100%{box-shadow:0 0 0 0 #22d3ee00}}
+.sp{flex:1}
+.btn{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:10px;border:1px solid var(--line2);background:var(--card2);font-weight:550;font-size:13px}
+.btn:hover{border-color:#3b4c6e}
+.btn.pri{background:linear-gradient(180deg,#0ea5e9,#0284c7);border-color:#0ea5e9;color:#fff}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.sm{padding:5px 9px;font-size:12px;border-radius:8px}
+.ibtn{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;border:1px solid var(--line2);background:var(--card2)}
+#prog{height:2px;background:transparent;position:sticky;top:0;z-index:21}
+#prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#0ea5e9,#22d3ee,#818cf8);transition:width .6s;box-shadow:0 0 10px #22d3ee}
+#view{padding:20px 22px 40px;flex:1;min-width:0}
+/* ---------- kartlar ---------- */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.card>h3,.ch{margin:0 0 12px;font-size:12px;text-transform:uppercase;letter-spacing:.9px;color:var(--tx3);font-weight:650;display:flex;align-items:center;gap:8px}
+.grid{display:grid;gap:14px}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 15px;position:relative;overflow:hidden}
+.kpi small{color:var(--tx3);font-size:11.5px;text-transform:uppercase;letter-spacing:.7px;font-weight:600}
+.kpi b{display:block;font-size:24px;margin-top:4px;font-weight:700;letter-spacing:-.3px}
+.kpi span{font-size:12px;color:var(--tx2)}
+.kpi .ico{position:absolute;right:12px;top:12px;opacity:.5}
+.cols2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px}
+@media(max-width:1250px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1000px){.cols2{grid-template-columns:1fr}}
+/* ---------- severity ---------- */
+.sev{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:2px 8px;border-radius:6px}
+.sev.crit{background:#450a0a;color:#fca5a5}.sev.high{background:#431407;color:#fdba74}.sev.med{background:#422006;color:#fde047}
+.sev.low{background:#172554;color:#93c5fd}.sev.info{background:#1e293b;color:#cbd5e1}.sev.ok{background:#052e16;color:#86efac}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.d-crit{background:var(--crit)}.d-high{background:var(--high)}.d-med{background:var(--med)}.d-low{background:var(--low)}.d-info{background:var(--info)}.d-ok{background:var(--ok)}
+/* ---------- topoloji ---------- */
+.mapwrap{position:relative;background:radial-gradient(circle at 50% 0,#0f1b33 0,var(--card) 70%);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;height:calc(100vh - 150px);min-height:520px}
+.mapwrap.inov{height:560px}
+.mapwrap svg.map{width:100%;height:100%;display:block;touch-action:none;cursor:grab;background-image:radial-gradient(#1e293b 1px,transparent 1px);background-size:22px 22px}
+.mapwrap svg.map.drag{cursor:grabbing}
+.maptools{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.maptools .ibtn{background:#0e1628e6}
+.maptop{position:absolute;left:12px;top:12px;right:64px;display:flex;gap:8px;flex-wrap:wrap;z-index:2;pointer-events:none}
+.maptop>*{pointer-events:auto}
+.search{display:flex;align-items:center;gap:8px;background:#0e1628e6;border:1px solid var(--line2);border-radius:10px;padding:0 10px;height:34px}
+.search input{background:none;border:0;outline:0;color:var(--tx);width:170px;font:inherit}
+.seg{display:flex;background:#0e1628e6;border:1px solid var(--line2);border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:none;padding:5px 10px;border-radius:7px;color:var(--tx2);font-size:12.5px;font-weight:550}
+.seg button.on{background:var(--line2);color:var(--tx)}
+.maplegend{position:absolute;left:12px;bottom:12px;display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--tx2);background:#0e1628e6;border:1px solid var(--line2);border-radius:10px;padding:6px 10px;z-index:2}
+.maplegend span{display:inline-flex;align-items:center;gap:5px}
+.scanbadge{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:2;display:none}
+.scanbadge.on{display:flex}
+svg.map text{font-family:Inter,system-ui,sans-serif}
+.nd{cursor:pointer}
+.nd .bx{fill:#0f1a2e;stroke:#26344f;stroke-width:1.2;transition:stroke .15s}
+.nd:hover .bx{stroke:#3b82f6}
+.nd.sel .bx{stroke:var(--acc);stroke-width:2.2;filter:drop-shadow(0 0 10px #38bdf866)}
+.nd .ttl{fill:#e2e8f0;font-size:12.5px;font-weight:600}
+.nd .sub{fill:#7c8aa8;font-size:11px;font-family:var(--mono)}
+.nd.fade{opacity:.18}
+.nd.new .in{animation:pop .6s cubic-bezier(.2,1.4,.4,1)}
+.nd .in{transform-box:fill-box;transform-origin:center}
+@keyframes pop{0%{opacity:0;transform:scale(.5)}100%{opacity:1;transform:scale(1)}}
+.zone rect.zb{fill:#0b1324;stroke:#1f2b44;stroke-dasharray:0}
+.zone text.zt{fill:#9aa8c3;font-size:12px;font-weight:650;letter-spacing:.6px;text-transform:uppercase}
+.zone text.zc{fill:#64748b;font-size:12px}
+.lk{fill:none;stroke:#2b3b5a;stroke-width:1.6}
+.lk.wl{stroke-dasharray:5 5;stroke:#38bdf8aa}
+.lk.down{stroke:#ef4444;stroke-dasharray:4 5}
+.scanning .lk{stroke-dasharray:6 8;animation:flow 1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-28}}
+.radar{opacity:0;transition:opacity .5s}.radar.on{opacity:1}
+.radar .swp{transform-box:view-box;animation:spin 3s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* ---------- tablo ---------- */
+.tbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{font-size:11.5px;text-transform:uppercase;letter-spacing:.7px;color:var(--tx3);font-weight:650;text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none}
+.tbl th.s::after{content:" ↓";color:var(--acc)}.tbl th.s.r::after{content:" ↑"}
+.tbl td{padding:10px 12px;border-bottom:1px solid #141e33;vertical-align:middle}
+.tbl tbody tr{cursor:pointer}
+.tbl tbody tr:hover{background:#ffffff05}
+.tbl tr.sel{background:#38bdf812}
+.tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--card)}
+.dev{display:flex;align-items:center;gap:10px;min-width:220px}
+.dev .ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;border:1px solid var(--line2);flex:none}
+.dev .ic svg{width:19px;height:19px}
+.dev b{display:block;font-weight:600;font-size:13.5px}
+.dev small{color:var(--tx3);font-size:12px;display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pchip{display:inline-block;font-family:var(--mono);font-size:11px;padding:1px 6px;border-radius:5px;background:#1a2540;color:#b6c3dd;margin:1px 3px 1px 0}
+.pchip.h{background:#431407;color:#fdba74}.pchip.c{background:#450a0a;color:#fca5a5}.pchip.m{background:#422006;color:#fde047}
+.tag{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;background:#0c4a6e;color:#bae6fd;margin-left:6px;vertical-align:1px;letter-spacing:.3px}
+.tag.new{background:#4c1d95;color:#ddd6fe}
+.fchips{display:flex;gap:6px;flex-wrap:wrap}
+.fchip{border:1px solid var(--line2);background:var(--card2);border-radius:99px;padding:4px 11px;font-size:12px;color:var(--tx2);display:inline-flex;align-items:center;gap:6px}
+.fchip.on{border-color:var(--acc);color:#e0f2fe;background:#082f49}
+/* ---------- güvenlik ---------- */
+.score{display:flex;align-items:center;gap:22px}
+.gauge{position:relative;width:150px;height:150px;flex:none}
+.gauge .g{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.gauge .g b{font-size:42px;font-weight:800;line-height:1}
+.gauge .g small{color:var(--tx3);font-size:12px}
+.sevbars{flex:1;display:flex;flex-direction:column;gap:8px}
+.sevbar{display:grid;grid-template-columns:80px 1fr 28px;align-items:center;gap:10px;font-size:12.5px;color:var(--tx2)}
+.sevbar .tr{height:8px;background:#16213a;border-radius:99px;overflow:hidden}
+.sevbar .tr i{display:block;height:100%;border-radius:99px}
+.finding{border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:10px;overflow:hidden}
+.finding .fh{display:flex;align-items:flex-start;gap:12px;padding:14px 16px;cursor:pointer}
+.finding .fh .bar{width:4px;align-self:stretch;border-radius:4px;flex:none}
+.finding .fh b{font-size:14px;display:block;margin-bottom:3px}
+.finding .fh p{margin:0;color:var(--tx2);font-size:13px}
+.finding .fb{padding:0 16px 14px 32px;display:none}
+.finding.open .fb{display:block}
+.fix{background:#0b1a12;border:1px solid #14532d;color:#bbf7d0;border-radius:10px;padding:10px 12px;font-size:13px;margin-top:10px}
+.fix b{color:#86efac}
+.hchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);background:var(--card2);border-radius:8px;padding:3px 8px;font-size:12px;margin:6px 6px 0 0;cursor:pointer}
+.hchip:hover{border-color:var(--acc)}
+.hchip svg{width:14px;height:14px}
+/* ---------- wifi ---------- */
+.spec{width:100%;height:240px;display:block}
+.bars4{display:inline-flex;align-items:flex-end;gap:2px;height:14px;vertical-align:-2px}
+.bars4 i{width:3px;background:#334155;border-radius:1px}
+.bars4 i.on{background:var(--ok)}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:7px 12px;font-size:13px}
+.kv>div:nth-child(odd){color:var(--tx3)}
+/* ---------- çekmece / modal ---------- */
+#drawer{position:fixed;top:0;right:0;height:100%;width:420px;max-width:100%;background:var(--bg2);border-left:1px solid var(--line2);z-index:50;transform:translateX(105%);transition:transform .25s ease;overflow-y:auto;box-shadow:-20px 0 60px -20px #000}
+#drawer.on{transform:none}
+.dh{display:flex;gap:12px;align-items:center;padding:18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg2);z-index:1}
+.dh .ic{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;border:1px solid var(--line2)}
+.dh .ic svg{width:24px;height:24px}
+.dh b{font-size:16px;display:block}
+.dsec{padding:16px 18px;border-bottom:1px solid var(--line)}
+.dsec h4{margin:0 0 10px;font-size:11.5px;text-transform:uppercase;letter-spacing:.8px;color:var(--tx3)}
+.prow{display:grid;grid-template-columns:62px 1fr auto;gap:10px;padding:7px 0;border-bottom:1px dashed #1c2840;font-size:13px;align-items:center}
+.prow:last-child{border:0}
+#modal{position:fixed;inset:0;background:#000a;z-index:60;display:none;place-items:center;padding:16px}
+#modal.on{display:grid}
+.mbox{background:var(--bg2);border:1px solid var(--line2);border-radius:16px;width:520px;max-width:100%;max-height:90vh;overflow:auto}
+.mbox .mh{display:flex;align-items:center;padding:16px 18px;border-bottom:1px solid var(--line)}
+.mbox .mh b{font-size:16px}
+.mbox .mb{padding:18px}
+.set{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.set:last-child{border:0}
+.set div{flex:1}
+.set b{display:block;margin-bottom:2px}
+.set small{color:var(--tx2);font-size:12.5px}
+.sw{position:relative;width:42px;height:24px;flex:none}
+.sw input{opacity:0;width:0;height:0}
+.sw i{position:absolute;inset:0;background:#334155;border-radius:99px;transition:.2s}
+.sw i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
+.sw input:checked+i{background:#0ea5e9}
+.sw input:checked+i::after{transform:translateX(18px)}
+select,input.inp{background:var(--card2);border:1px solid var(--line2);color:var(--tx);border-radius:9px;padding:8px 10px;font:inherit;width:100%}
+.warn{background:#2a1a04;border:1px solid #713f12;color:#fde68a;padding:10px 12px;border-radius:10px;font-size:12.5px}
+.note{background:#0b1a2e;border:1px solid #1e3a5f;color:#bae6fd;padding:10px 12px;border-radius:10px;font-size:12.5px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(80px);background:#0f172a;border:1px solid var(--line2);padding:10px 16px;border-radius:10px;z-index:70;transition:.3s;font-size:13px}
+#toast.on{transform:translateX(-50%)}
+/* ---------- kurulum ---------- */
+#setup{display:none;min-height:100vh;align-items:start;padding-top:6vh!important;grid-template-columns:minmax(0,1fr);justify-items:center;padding:20px;background:radial-gradient(ellipse at top,#0f1f45 0,var(--bg) 60%)}
+#setup .sbox{width:480px;max-width:100%;min-width:0}
+#navItems{display:flex;flex-direction:column;gap:4px}
+.netrow{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:10px;background:var(--card2);margin-bottom:6px;cursor:pointer;border:1px solid transparent}
+.netrow:hover,.netrow.on{border-color:var(--acc)}
+.spin{width:34px;height:34px;border:3px solid #1e293b;border-top-color:var(--acc);border-radius:50%;animation:spin 1s linear infinite;margin:14px auto}
+.ev{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #141e33;font-size:13px}
+.ev:last-child{border:0}
+.ev .t{color:var(--tx3);font-size:12px;margin-left:auto;white-space:nowrap}
+.typebar{display:flex;height:10px;border-radius:99px;overflow:hidden;margin:4px 0 12px;background:#16213a}
+.tl{display:flex;align-items:center;gap:8px;font-size:13px;padding:4px 0}
+.tl svg{width:16px;height:16px}
+.tl b{margin-left:auto;font-weight:600}
+.empty{padding:40px;text-align:center;color:var(--tx3)}
+/* ---------- rapor ---------- */
+.report{background:#fff;color:#0f172a;border-radius:12px;padding:36px;max-width:980px;margin:0 auto}
+.report h1{margin:0;font-size:24px}
+.report h2{font-size:16px;margin:26px 0 10px;padding-bottom:6px;border-bottom:2px solid #e2e8f0}
+.report table{width:100%;border-collapse:collapse;font-size:12.5px}
+.report th,.report td{text-align:left;padding:6px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top}
+.report th{background:#f1f5f9;font-size:11.5px;text-transform:uppercase;letter-spacing:.5px}
+.report .rs{display:inline-block;padding:1px 7px;border-radius:5px;font-size:11px;font-weight:700;color:#fff}
+.rs.crit{background:#dc2626}.rs.high{background:#ea580c}.rs.med{background:#ca8a04}.rs.low{background:#2563eb}.rs.info{background:#64748b}
+.rhead{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
+.rscore{text-align:center;border:2px solid #e2e8f0;border-radius:12px;padding:10px 18px}
+.rscore b{font-size:34px;display:block}
+@media print{
+ body{background:#fff}
+ #nav,#top,#prog,.noprint,#drawer,#toast{display:none!important}
+ #app{display:block}#view{padding:0}
+ .report{box-shadow:none;border-radius:0;padding:0;max-width:none}
+}
+/* ---------- mobil ---------- */
+@media(max-width:860px){
+ #app{grid-template-columns:1fr}
+ #nav{position:fixed;bottom:0;top:auto;left:0;right:0;height:auto;flex-direction:row;padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:40;border-right:0;border-top:1px solid var(--line);justify-content:space-around}
+ .brand,.navsp,.nv .lbl,.nv .cnt,.navfoot .nv:not(.keep){display:none}
+ .navfoot{border:0;padding:0;flex-direction:row}
+ #navItems{flex-direction:row;gap:0;flex:1;justify-content:space-around}
+ .nv{flex-direction:column;gap:2px;padding:8px 10px;width:auto;font-size:10px}
+ .nv.on{box-shadow:inset 0 2px 0 var(--acc)}
+ #view{padding:14px 12px 90px}
+ #top{padding:12px 14px}
+ .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .mapwrap{height:calc(100vh - 190px)}
+ .search input{width:110px}
+ .maplegend{display:none}
+ .score{flex-direction:column;align-items:stretch}
+ .gauge{margin:0 auto}
+ #drawer{width:100%}
+ .report{padding:18px}
+}
+</style>
+</head>
+<body>
+
+<!-- ======================= İKONLAR ======================= -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<g id="sty" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></g>
+<symbol id="i-internet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9M12 3C9.4 5.6 8.2 8.6 8.2 12s1.2 6.4 3.8 9"/></symbol>
+<symbol id="i-router" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="13" width="19" height="7" rx="2"/><path d="M7 13 5.5 6.5M17 13l1.5-6.5M9 7.2a4.4 4.4 0 0 1 6 0M10.7 9.2a2 2 0 0 1 2.6 0"/><path d="M6.5 16.5h.01M9.5 16.5h.01" stroke-width="2.4"/><path d="M14 16.5h4"/></symbol>
+<symbol id="i-ap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="15" width="16" height="5.5" rx="2.2"/><path d="M8 18h.01" stroke-width="2.4"/><path d="M12 15v-3.5"/><circle cx="12" cy="10" r="1.3"/><path d="M8.6 6.8a4.8 4.8 0 0 1 6.8 0M6.2 4.4a8.2 8.2 0 0 1 11.6 0"/></symbol>
+<symbol id="i-esp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></symbol>
+<symbol id="i-pc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="19" height="12.5" rx="1.6"/><path d="M8 20.5h8M12 16v4.5"/></symbol>
+<symbol id="i-laptop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="4.5" width="15" height="10.5" rx="1.3"/><path d="M2 19h20l-1.6-4H3.6z"/></symbol>
+<symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="3.5" width="18" height="7" rx="1.6"/><rect x="3" y="13.5" width="18" height="7" rx="1.6"/><path d="M7 7h.01M7 17h.01" stroke-width="2.4"/><path d="M11 7h6M11 17h6" opacity=".5"/></symbol>
+<symbol id="i-nas" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M4 9h16M4 15.5h16"/><path d="M16.5 5.8h.01M16.5 12.2h.01M16.5 18.6h.01" stroke-width="2.4"/><path d="M7 5.8h5M7 12.2h5M7 18.6h5" opacity=".5"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="6.5" y="2" width="11" height="20" rx="2.4"/><path d="M10.5 18.6h3"/></symbol>
+<symbol id="i-tv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4.5" width="20" height="13" rx="1.6"/><path d="M8.5 21h7M12 17.5V21"/><path d="m10 8.5 4.5 2.5-4.5 2.5z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-speaker" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5.5" y="2.5" width="13" height="19" rx="2.5"/><circle cx="12" cy="14.5" r="3.6"/><circle cx="12" cy="7" r="1.2"/></symbol>
+<symbol id="i-console" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 8.5h11a4 4 0 0 1 3.9 4.8l-.8 4a2.3 2.3 0 0 1-4.1.9L15 16H9l-1.5 2.2a2.3 2.3 0 0 1-4.1-.9l-.8-4a4 4 0 0 1 3.9-4.8z"/><path d="M8 11v3M6.5 12.5h3"/><path d="M15.5 12h.01M17.5 13.5h.01" stroke-width="2.4"/></symbol>
+<symbol id="i-hub" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3.5l9 7.5M5 9.5v11h14v-11"/><circle cx="12" cy="14" r="2"/><path d="M12 12V9.5M10.3 15.2l-2 1.3M13.7 15.2l2 1.3"/></symbol>
+<symbol id="i-iot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17.5h6M9.8 20.5h4.4M12 2.8a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2v1.9h5.2v-1.9c0-.8.4-1.5 1-2A6 6 0 0 0 12 2.8z"/></symbol>
+<symbol id="i-pi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5" rx=".6"/><path d="M9 3v3M12 3v3M15 3v3M9 18v3M12 18v3M15 18v3M3 9h3M3 12h3M3 15h3M18 9h3M18 12h3M18 15h3"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5 17 3.6l1.4 6.8L4.4 13.3z"/><circle cx="7.5" cy="8.9" r="1.4"/><path d="m18 7.4 3-.6M10.5 12l1 4.5H6v3M4 21.5h4"/></symbol>
+<symbol id="i-printer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 8V3h11v5"/><rect x="2.5" y="8" width="19" height="9" rx="1.8"/><rect x="6.5" y="13.5" width="11" height="7.5" rx=".6"/><path d="M17.8 11h.01" stroke-width="2.4"/></symbol>
+<symbol id="i-unknown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.3a2.8 2.8 0 1 1 3.9 2.6c-.8.3-1.2 1-1.2 1.8v.6"/><path d="M12 17.3h.01" stroke-width="2.4"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="i-topo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="5" rx="1.2"/><rect x="2.5" y="16.5" width="6" height="5" rx="1.2"/><rect x="15.5" y="16.5" width="6" height="5" rx="1.2"/><path d="M12 7.5V12M5.5 16.5V12h13v4.5"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" /></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v5.9c0 4.6 3.1 8.4 7.5 9.7 4.4-1.3 7.5-5.1 7.5-9.7V5.6z"/><path d="m9 12 2.2 2.2L15.5 10"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.4a9.5 9.5 0 0 1 13 0M8.6 15.7a5 5 0 0 1 6.8 0"/><path d="M12 19.2h.01" stroke-width="2.6"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z"/><path d="M14 2.5V8h5.5M8.5 13h7M8.5 17h5"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6M20.5 3.5V8H16"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14"/></symbol>
+<symbol id="i-fit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 2.4 17.6A2 2 0 0 0 4.1 20.6h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17h.01"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol>
+<symbol id="i-lang" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h9M8.5 3v2M6 5c.5 3.5 3 6 6 7.5M11 5c-.8 4-3.5 7-7 8.5M13 21l4-10 4 10M14.5 17.5h5"/></symbol>
+<linearGradient id="swg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22d3ee" stop-opacity="0"/><stop offset="1" stop-color="#22d3ee" stop-opacity=".22"/></linearGradient>
+</defs></svg>
+
+<div id="setup"><div class="sbox"><div class="brand" style="justify-content:center;padding-bottom:22px"><div class="logo"><svg><use href="#i-esp"/></svg></div><div><b>Ağ Haritası</b><small>NetMap · ESP8266</small></div></div><div class="card" id="setupCard"></div></div></div>
+
+<div id="app">
+ <aside id="nav">
+  <div class="brand"><div class="logo"><svg><use href="#i-esp"/></svg></div><div><b>Ağ Haritası</b><small>NetMap · ESP8266</small></div></div>
+  <div id="navItems"></div>
+  <div class="navsp"></div>
+  <div class="navfoot">
+   <button class="nv" onclick="toggleLang()"><svg class="i"><use href="#i-lang"/></svg><span class="lbl" id="langLbl">English</span></button>
+   <button class="nv keep" onclick="openSettings()"><svg class="i"><use href="#i-gear"/></svg><span class="lbl" data-t="settings"></span></button>
+  </div>
+ </aside>
+ <main>
+  <div id="prog"><i></i></div>
+  <header id="top">
+   <h2 id="pageTitle"></h2>
+   <span class="chip" id="netChip"><svg class="i" style="width:14px;height:14px"><use href="#i-wifi"/></svg><span></span></span>
+   <span class="chip" id="stChip"></span>
+   <span class="sp"></span>
+   <button class="btn pri" id="scanBtn" onclick="rescan()"><svg class="i"><use href="#i-scan"/></svg><span data-t="rescan"></span></button>
+  </header>
+  <section id="view"></section>
+ </main>
+</div>
+<div id="drawer"></div>
+<div id="modal"></div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+// =====================================================================
+//  ÇEVİRİLER / TRANSLATIONS
+// =====================================================================
+const I18N={
+tr:{overview:'Genel Bakış',topology:'Topoloji',devices:'Cihazlar',security:'Güvenlik',wifi:'Wi-Fi',report:'Rapor',settings:'Ayarlar',
+ rescan:'Yeniden tara',scanning:'Analiz ediliyor',done:'Analiz tamamlandı',connecting:'Bağlanıyor',offline:'Cihaza ulaşılamıyor',
+ st_wifi:'Wi-Fi ağı inceleniyor',st_arp:'Cihazlar keşfediliyor (ARP)',st_ssdp:'UPnP cihazları aranıyor',st_ports:'Servisler kontrol ediliyor',st_banner:'Servis bilgileri okunuyor',st_deep:'Derin güvenlik kontrolleri',st_upnp:'Model bilgileri alınıyor',st_netbios:'Bilgisayar adları soruluyor',st_mdns:'Akıllı cihazlar dinleniyor',st_analyze:'Sonuçlar analiz ediliyor',
+ k_devices:'Cihazlar',k_new:'Yeni cihaz',k_score:'Güvenlik puanı',k_issues:'Kritik + yüksek',k_inet:'İnternet',k_wifi:'Wi-Fi',
+ online:'bağlı',noinet:'erişim yok',findings:'Bulgular',topFindings:'Öne çıkan bulgular',devTypes:'Cihaz dağılımı',events:'Son olaylar',
+ search:'Ara: isim, IP, MAC…',tree:'Hiyerarşi',radial:'Radyal',all:'Tümü',fit:'Sığdır',
+ c_device:'Cihaz',c_type:'Tür',c_ip:'IP adresi',c_mac:'MAC / Üretici',c_ports:'Açık servisler',c_risk:'Risk',
+ none:'Yok',new:'YENİ',me:'BU CİHAZ',noFindings:'Bu taramada güvenlik sorunu bulunmadı. 👏',
+ sev_crit:'Kritik',sev_high:'Yüksek',sev_med:'Orta',sev_low:'Düşük',sev_info:'Bilgi',sev_ok:'Temiz',
+ howfix:'Nasıl düzeltilir?',affected:'Etkilenen cihazlar',scope:'Tarama kapsamı',quick:'Hızlı tarama',deepMode:'Derin tarama',
+ deepTip:'Derin tarama kapalı. Açarsanız varsayılan şifre, anonim FTP ve şifresiz kamera yayını da kontrol edilir.',
+ conn:'Bağlantı',nearby:'Çevredeki ağlar',spectrum:'2.4 GHz kanal spektrumu',ssid:'Ağ adı',bssid:'BSSID',channel:'Kanal',signal:'Sinyal',enc:'Güvenlik',flags:'Durum',
+ thisNet:'Bu ağ',mesh:'Mesh / genişletici',twin:'Evil Twin şüphesi',hidden:'Gizli',pubip:'Genel IP',isp:'Servis sağlayıcı',dns:'DNS sunucuları',gw:'Ağ geçidi',
+ identity:'Kimlik',vendor:'Üretici',model:'Model',hostname:'Ad',services:'mDNS servisleri',webserver:'Web sunucusu',banner:'Servis bilgisi',openPorts:'Açık portlar',
+ openWeb:'Web arayüzünü aç',copy:'IP kopyala',copied:'Kopyalandı',randMac:'Rastgele (gizli) MAC — genelde telefon/tablet/laptop',unknownVendor:'Bilinmiyor',
+ noPorts:'Açık servis bulunamadı (telefonlarda normaldir).',
+ r_title:'Ağ Güvenlik Raporu',r_date:'Rapor tarihi',r_net:'Ağ',r_summary:'Yönetici özeti',r_print:'Yazdır / PDF',r_json:'JSON indir',r_csv:'CSV indir',
+ r_sumtxt:'{n} cihaz bulundu. {c} kritik, {h} yüksek, {m} orta seviyede bulgu tespit edildi.',
+ s_deep:'Derin güvenlik taraması',s_deepd:'Varsayılan şifre (HTTP Basic), anonim FTP ve şifresiz RTSP kamera yayını kontrolleri. Tarama süresi uzar.',
+ s_deepw:'Bu kontroller cihazlara giriş denemesi yapar. Yalnızca size ait ağlarda açın.',
+ s_mon:'Sürekli izleme',s_mond:'Belirli aralıklarla otomatik tarar, yeni cihazları "Olaylar"a yazar.',off:'Kapalı',min:'dk',
+ s_lang:'Dil / Language',s_hist:'Cihaz geçmişini sıfırla',s_histd:'"Yeni cihaz" tespiti için bilinen cihaz listesini temizler.',reset:'Sıfırla',
+ s_net:'Analiz edilen ağ',s_netd:'Farklı bir ağı analiz etmek için.',change:'Değiştir',s_about:'Hakkında',save:'Kaydet',close:'Kapat',
+ setupT:'Analiz edilecek ağı seçin',setupD:'Ağ Haritası bu ağa bağlanıp tüm cihazları bulacak, topolojisini çıkaracak ve güvenlik analizi yapacak.',
+ pass:'Şifre',connect:'Bağlan ve analiz et',refresh:'Yenile',legal:'Yalnızca size ait veya yazılı izin aldığınız ağları analiz edin.',
+ connT:'Bağlanılıyor',connSlow:'Bağlantı uzun sürdü. Şifre yanlış olabilir veya ağ 5 GHz olabilir (ESP8266 yalnızca 2.4 GHz destekler).',otherNet:'Farklı ağ / şifre',
+ leaveNet:'Cihaz bu ağdan ayrılacak. Yeni ağı girmek için "{ap}" Wi-Fi ağına bağlanmanız gerekecek. Devam edilsin mi?',
+ ev1:'Cihaz başlatıldı',ev2:'Ağa bağlanıldı',ev3:'Bağlantı koptu',ev4:'Tarama başladı',ev5:'Tarama bitti',ev6:'Yeni cihaz',ev7:'Ayarlar değişti',ago:'önce',now:'şimdi',
+ zone_infra:'Ağ altyapısı',zone_compute:'Bilgisayar & sunucu',zone_mobile:'Mobil cihazlar',zone_media:'Medya & eğlence',zone_smart:'Akıllı ev & IoT',zone_security:'Güvenlik kameraları',zone_office:'Yazıcılar',zone_unknown:'Tanımlanamayan',
+ t_router:'Modem / Router',t_ap:'Erişim noktası',t_esp:'Ağ Haritası',t_pc:'Bilgisayar',t_server:'Sunucu / Linux',t_nas:'NAS / Depolama',t_phone:'Telefon / Tablet',t_tv:'TV / Medya',t_speaker:'Akıllı hoparlör',t_console:'Oyun konsolu',t_hub:'Akıllı ev merkezi',t_iot:'Akıllı ev / IoT',t_pi:'Raspberry Pi',t_camera:'IP kamera',t_printer:'Yazıcı',t_unknown:'Bilinmeyen',t_internet:'İnternet',
+ grade:'Not',outOf:'/ 100',demo:'DEMO',legalFoot:'Bu rapor Ağ Haritası (ESP8266) ile otomatik oluşturulmuştur. Cihaz türleri tahminidir.',
+ apAddr:'Panel adresleri',firmware:'Yazılım',devicesShort:'cihaz'},
+en:{overview:'Overview',topology:'Topology',devices:'Devices',security:'Security',wifi:'Wi-Fi',report:'Report',settings:'Settings',
+ rescan:'Rescan',scanning:'Analyzing',done:'Analysis complete',connecting:'Connecting',offline:'Device unreachable',
+ st_wifi:'Inspecting Wi-Fi network',st_arp:'Discovering devices (ARP)',st_ssdp:'Searching for UPnP devices',st_ports:'Checking services',st_banner:'Reading service banners',st_deep:'Deep security checks',st_upnp:'Fetching model info',st_netbios:'Querying computer names',st_mdns:'Listening for smart devices',st_analyze:'Analyzing results',
+ k_devices:'Devices',k_new:'New devices',k_score:'Security score',k_issues:'Critical + high',k_inet:'Internet',k_wifi:'Wi-Fi',
+ online:'online',noinet:'no access',findings:'Findings',topFindings:'Top findings',devTypes:'Device breakdown',events:'Recent events',
+ search:'Search: name, IP, MAC…',tree:'Hierarchy',radial:'Radial',all:'All',fit:'Fit',
+ c_device:'Device',c_type:'Type',c_ip:'IP address',c_mac:'MAC / Vendor',c_ports:'Open services',c_risk:'Risk',
+ none:'None',new:'NEW',me:'THIS DEVICE',noFindings:'No security issues found in this scan. 👏',
+ sev_crit:'Critical',sev_high:'High',sev_med:'Medium',sev_low:'Low',sev_info:'Info',sev_ok:'Clean',
+ howfix:'How to fix',affected:'Affected devices',scope:'Scan scope',quick:'Quick scan',deepMode:'Deep scan',
+ deepTip:'Deep scan is off. Enable it to also check default passwords, anonymous FTP and unauthenticated camera streams.',
+ conn:'Connection',nearby:'Nearby networks',spectrum:'2.4 GHz channel spectrum',ssid:'Network name',bssid:'BSSID',channel:'Channel',signal:'Signal',enc:'Security',flags:'Status',
+ thisNet:'This network',mesh:'Mesh / extender',twin:'Evil twin suspect',hidden:'Hidden',pubip:'Public IP',isp:'ISP',dns:'DNS servers',gw:'Gateway',
+ identity:'Identity',vendor:'Vendor',model:'Model',hostname:'Name',services:'mDNS services',webserver:'Web server',banner:'Service banner',openPorts:'Open ports',
+ openWeb:'Open web interface',copy:'Copy IP',copied:'Copied',randMac:'Randomized (private) MAC — usually a phone/tablet/laptop',unknownVendor:'Unknown',
+ noPorts:'No open services found (normal for phones).',
+ r_title:'Network Security Report',r_date:'Report date',r_net:'Network',r_summary:'Executive summary',r_print:'Print / PDF',r_json:'Download JSON',r_csv:'Download CSV',
+ r_sumtxt:'{n} devices found. {c} critical, {h} high and {m} medium findings detected.',
+ s_deep:'Deep security scan',s_deepd:'Default password (HTTP Basic), anonymous FTP and unauthenticated RTSP camera checks. Takes longer.',
+ s_deepw:'These checks attempt logins on devices. Only enable on networks you own.',
+ s_mon:'Continuous monitoring',s_mond:'Rescans periodically and logs new devices under "Events".',off:'Off',min:'min',
+ s_lang:'Language / Dil',s_hist:'Reset device history',s_histd:'Clears the known-device list used for "new device" detection.',reset:'Reset',
+ s_net:'Analyzed network',s_netd:'To analyze a different network.',change:'Change',s_about:'About',save:'Save',close:'Close',
+ setupT:'Choose a network to analyze',setupD:'NetMap will join this network, discover every device, map the topology and run a security assessment.',
+ pass:'Password',connect:'Connect & analyze',refresh:'Refresh',legal:'Only analyze networks you own or have written permission to test.',
+ connT:'Connecting',connSlow:'This is taking long. The password may be wrong or the network may be 5 GHz (ESP8266 supports 2.4 GHz only).',otherNet:'Other network / password',
+ leaveNet:'The device will leave this network. To enter a new one you must join the "{ap}" Wi-Fi. Continue?',
+ ev1:'Device booted',ev2:'Joined network',ev3:'Connection lost',ev4:'Scan started',ev5:'Scan finished',ev6:'New device',ev7:'Settings changed',ago:'ago',now:'now',
+ zone_infra:'Network infrastructure',zone_compute:'Computers & servers',zone_mobile:'Mobile devices',zone_media:'Media & entertainment',zone_smart:'Smart home & IoT',zone_security:'Security cameras',zone_office:'Printers',zone_unknown:'Unidentified',
+ t_router:'Modem / Router',t_ap:'Access point',t_esp:'NetMap',t_pc:'Computer',t_server:'Server / Linux',t_nas:'NAS / Storage',t_phone:'Phone / Tablet',t_tv:'TV / Media',t_speaker:'Smart speaker',t_console:'Game console',t_hub:'Smart home hub',t_iot:'Smart home / IoT',t_pi:'Raspberry Pi',t_camera:'IP camera',t_printer:'Printer',t_unknown:'Unknown',t_internet:'Internet',
+ grade:'Grade',outOf:'/ 100',demo:'DEMO',legalFoot:'This report was generated automatically by NetMap (ESP8266). Device types are estimates.',
+ apAddr:'Panel addresses',firmware:'Firmware',devicesShort:'devices'}};
+
+// Bulgu tanımları: [önem, TR {başlık, açıklama, çözüm}, EN {...}]
+const FD={
+ wifi_open:['crit',['Wi-Fi ağı şifresiz','Ağa herkes bağlanabilir ve trafiği izleyebilir.','Modem arayüzünden WPA2-AES veya WPA3 şifrelemeyi açın, güçlü bir şifre belirleyin.'],['Wi-Fi network is open','Anyone can join the network and sniff traffic.','Enable WPA2-AES or WPA3 in the router and set a strong passphrase.']],
+ wifi_wep:['crit',['WEP şifreleme kullanılıyor','WEP dakikalar içinde kırılabilen eski bir yöntemdir.','Modemden WPA2-AES veya WPA3 seçin.'],['WEP encryption in use','WEP can be cracked within minutes.','Switch to WPA2-AES or WPA3.']],
+ wifi_tkip:['high',['Eski WPA/TKIP şifreleme','TKIP zayıftır ve Wi-Fi hızını 54 Mbps ile sınırlar.','Modemde güvenlik modunu "WPA2-PSK (AES)" yapın.'],['Legacy WPA/TKIP encryption','TKIP is weak and caps speed at 54 Mbps.','Set security mode to "WPA2-PSK (AES)".']],
+ wifi_wps:['high',['WPS açık','WPS PIN\'i kaba kuvvet veya Pixie-Dust saldırılarıyla saatler içinde kırılabilir; bu da Wi-Fi şifresini ele verir.','Modem arayüzünden WPS özelliğini tamamen kapatın.'],['WPS is enabled','The WPS PIN can be brute-forced or Pixie-Dusted, revealing the Wi-Fi password.','Disable WPS entirely in the router settings.']],
+ evil_twin:['crit',['Sahte erişim noktası (Evil Twin) şüphesi','Ağınızla aynı isimde ama farklı güvenlik ayarlarına sahip bir yayın var. Cihazlar bu sahte ağa bağlanıp şifre/veri sızdırabilir.','Yayının yerini sinyal gücüyle bulun; tanımıyorsanız modemde kanal/şifre değiştirin, cihazlarınızda "otomatik bağlan"ı kontrol edin.'],['Evil twin access point suspected','A broadcast with your network name but different security settings exists. Devices may connect to it and leak credentials.','Locate it by signal strength; if unknown, change router settings and review auto-join on devices.']],
+ arp_spoof:['crit',['ARP zehirlenmesi (MITM) şüphesi','Modemin MAC adresi başka bir IP\'de de görünüyor. Biri trafiği araya girerek dinliyor olabilir.','Şüpheli cihazı ağdan çıkarın, modemi yeniden başlatın, Wi-Fi şifresini değiştirin.'],['ARP spoofing (MITM) suspected','The gateway MAC also appears on another IP. Someone may be intercepting traffic.','Remove the suspicious device, reboot the router, change the Wi-Fi password.']],
+ arp_dup:['low',['Aynı MAC birden çok IP\'de','Bir cihaz birden fazla IP adresi kullanıyor (sanal makine, köprü veya genişletici olabilir).','Cihazı tanıyorsanız sorun yok; tanımıyorsanız inceleyin.'],['Same MAC on multiple IPs','A device answers for several IPs (VM, bridge or extender).','Fine if recognized; otherwise investigate.']],
+ upnp_igd:['med',['Modemde UPnP açık','Ağdaki herhangi bir cihaz (zararlı yazılım dahil) modemde kendiliğinden port açıp kendini internete açabilir.','Oyun konsolu vb. gerektirmiyorsa modem arayüzünden UPnP\'yi kapatın.'],['UPnP enabled on router','Any device (including malware) can open ports on the router and expose itself to the internet.','Disable UPnP unless needed (e.g. consoles).']],
+ dns_unknown:['med',['Beklenmeyen DNS sunucusu','Cihazlar modem veya bilinen bir DNS yerine farklı bir sunucu kullanıyor. DNS ele geçirme (hijack) belirtisi olabilir.','Modemin DNS ayarlarını kontrol edin; tanımıyorsanız 1.1.1.1 / 9.9.9.9 gibi güvenilir DNS girin ve modem şifresini değiştirin.'],['Unexpected DNS server','Clients use a DNS server that is neither the router nor a well-known resolver. Could indicate DNS hijacking.','Check router DNS settings; use a trusted resolver and change the router password.']],
+ router_http:['low',['Modem paneli şifresiz HTTP ile açılıyor','Modem yönetim şifresi ağda düz metin olarak gider.','Modem destekliyorsa HTTPS yönetimini açın, varsayılan "admin" şifresini mutlaka değiştirin.'],['Router admin over plain HTTP','Router admin credentials travel in clear text.','Enable HTTPS management if supported; change the default admin password.']],
+ weak_signal:['info',['Zayıf sinyal','Ağ Haritası cihazında sinyal zayıf; bazı cihazlar kaçırılmış olabilir.','Cihazı modeme yaklaştırıp yeniden tarayın.'],['Weak signal','Signal at the scanner is weak; some devices may be missed.','Move closer to the router and rescan.']],
+ channel_busy:['low',['Kalabalık Wi-Fi kanalı','Aynı kanalda çok sayıda ağ var; hız ve kararlılık düşebilir.','Modemden önerilen kanalı seçin: {ch}.'],['Congested Wi-Fi channel','Many networks share this channel; speed and stability may suffer.','Set the router to the suggested channel: {ch}.']],
+ new_devices:['med',['Ağa yeni cihaz katıldı','Önceki taramalarda görülmemiş cihazlar var.','Cihazları tanıyorsanız sorun yok. Tanımıyorsanız Wi-Fi şifresini değiştirin.'],['New devices joined','Devices not seen in previous scans are present.','Fine if recognized; otherwise change the Wi-Fi password.']],
+ no_internet:['info',['İnternet erişimi yok','Modem üzerinden internete çıkılamadı.','Modem/ISP bağlantısını kontrol edin.'],['No internet access','Could not reach the internet through the gateway.','Check the router/ISP connection.']],
+ def_cred:['crit',['Varsayılan şifre çalışıyor','Cihazın yönetim paneline fabrika şifresiyle girilebiliyor ({cred}). Ağdaki herkes cihazı ele geçirebilir.','Cihazın yönetim panelinden şifreyi hemen değiştirin ve yazılımını güncelleyin.'],['Default credentials accepted','The admin panel accepts factory credentials ({cred}). Anyone on the network can take over.','Change the password immediately and update the firmware.']],
+ anon_ftp:['crit',['Anonim FTP erişimi açık','Şifresiz olarak dosyalara erişilebiliyor.','FTP\'de "anonim erişim"i kapatın, mümkünse FTP yerine SFTP kullanın.'],['Anonymous FTP enabled','Files are accessible without a password.','Disable anonymous access; prefer SFTP.']],
+ rtsp_open:['crit',['Kamera yayını şifresiz','RTSP görüntü yayınına şifre olmadan erişilebiliyor; ağdaki herkes kamerayı izleyebilir.','Kamera ayarlarından RTSP kimlik doğrulamasını açın, güçlü şifre belirleyin.'],['Camera stream unauthenticated','The RTSP video stream is accessible without a password.','Enable RTSP authentication with a strong password.']],
+ adb:['crit',['Android ADB ağdan açık','Port 5555 açık: cihaz uzaktan tamamen kontrol edilebilir (uygulama kurma, ekran görüntüsü).','Geliştirici seçeneklerinden "ADB hata ayıklama / Ağ üzerinden ADB"yi kapatın.'],['Android ADB exposed','Port 5555 is open: the device can be fully controlled remotely.','Disable "ADB / network debugging" in developer options.']],
+ telnet:['high',['Telnet açık','Telnet şifresizdir ve Mirai gibi IoT botnetlerinin ana giriş kapısıdır.','Cihaz ayarlarından Telnet\'i kapatın; mümkün değilse yazılımı güncelleyin veya cihazı ayrı bir ağa alın.'],['Telnet enabled','Telnet is unencrypted and the main entry point for IoT botnets like Mirai.','Disable Telnet; update firmware or isolate the device.']],
+ rdp:['high',['Uzak Masaüstü (RDP) açık','RDP, kaba kuvvet ve fidye yazılımı saldırılarının hedefidir.','Kullanmıyorsanız kapatın; kullanıyorsanız güçlü şifre + NLA şart.'],['Remote Desktop (RDP) open','RDP is a prime brute-force and ransomware target.','Disable if unused; otherwise require NLA and strong passwords.']],
+ vnc:['high',['VNC açık','VNC çoğu zaman zayıf şifreyle veya şifresiz çalışır.','Kullanmıyorsanız kapatın, güçlü şifre belirleyin.'],['VNC open','VNC often runs with weak or no authentication.','Disable if unused; set a strong password.']],
+ database:['high',['Veritabanı ağa açık','Redis/MongoDB/Elasticsearch/MySQL gibi servisler ağdan erişilebilir; çoğu varsayılan olarak şifresizdir.','Servisi sadece localhost\'a bağlayın (bind 127.0.0.1) ve kimlik doğrulamayı açın.'],['Database exposed','Redis/MongoDB/Elasticsearch/MySQL reachable over the network; many default to no auth.','Bind to localhost and enable authentication.']],
+ dvr:['high',['Güvensiz DVR/NVR protokolü','Port 34567 (XMEye/NETSurveillance) bilinen ciddi açıklara sahip ucuz DVR\'larda kullanılır.','Üretici yazılım güncellemesi yapın, cihazı internete açmayın, varsayılan şifreyi değiştirin.'],['Insecure DVR/NVR protocol','Port 34567 (XMEye/NETSurveillance) is used by cheap DVRs with known critical flaws.','Update firmware, never expose to the internet, change default password.']],
+ ftp:['med',['FTP açık','FTP şifreleri ağda düz metin gider.','Kullanmıyorsanız kapatın; gerekiyorsa SFTP/FTPS kullanın.'],['FTP open','FTP sends credentials in clear text.','Disable if unused; use SFTP/FTPS.']],
+ smb:['med',['Windows dosya paylaşımı (SMB) açık','Paylaşılan klasörler ağdaki diğer cihazlardan erişilebilir.','Misafir erişimini kapatın, SMBv1\'i devre dışı bırakın, Windows güncellemelerini yapın.'],['Windows file sharing (SMB) open','Shared folders are reachable from other devices.','Disable guest access and SMBv1; keep Windows updated.']],
+ mqtt:['med',['Şifresiz MQTT','IoT mesajlaşması (1883) genelde şifresizdir; akıllı ev komutları dinlenebilir/gönderilebilir.','Broker\'da kullanıcı adı/şifre zorunlu kılın, mümkünse TLS (8883) kullanın.'],['Unencrypted MQTT','IoT messaging on 1883 is usually unauthenticated; smart-home commands can be read or injected.','Require username/password; prefer TLS on 8883.']],
+ rtsp:['med',['Kamera yayın portu açık','RTSP (554) erişilebilir. Şifre korumalı olduğu doğrulanmadı.','Derin taramayı açarak kontrol edin; kamera şifresini değiştirin.'],['Camera stream port open','RTSP (554) is reachable; authentication not verified.','Run a deep scan and change the camera password.']],
+ tr069:['med',['TR-069 yönetim portu','Servis sağlayıcının uzaktan yönetim portu yerel ağdan erişilebilir.','Modem yazılımını güncel tutun; ISP\'nize danışın.'],['TR-069 management port','The ISP remote-management port is reachable from the LAN.','Keep router firmware updated; consult your ISP.']],
+ proxy:['med',['Açık proxy (SOCKS)','Port 1080 açık; cihaz trafiği yönlendiren bir proxy çalıştırıyor olabilir.','Bilerek kurmadıysanız cihazı zararlı yazılım için inceleyin.'],['Open proxy (SOCKS)','Port 1080 open; device may be running a proxy.','If not intentional, inspect the device for malware.']],
+ webmin:['med',['Webmin paneli açık','Sunucu yönetim paneli ağdan erişilebilir.','Erişimi kısıtlayın, güncel tutun.'],['Webmin panel exposed','Server admin panel reachable from the network.','Restrict access and keep it updated.']],
+ camproto:['med',['Kamera yönetim protokolü açık','Hikvision (8000) / Dahua (37777) SDK portları açık.','Kamera yazılımını güncelleyin, varsayılan şifreyi değiştirin.'],['Camera management protocol open','Hikvision (8000) / Dahua (37777) SDK ports are open.','Update camera firmware and change default passwords.']],
+ http_login:['low',['Giriş sayfası şifresiz HTTP','Cihazın yönetim girişi HTTPS olmadan yapılıyor.','Cihaz destekliyorsa HTTPS\'i açın; güçlü ve benzersiz şifre kullanın.'],['Login over plain HTTP','The admin login is served without HTTPS.','Enable HTTPS if supported; use a strong unique password.']],
+ old_ssh:['low',['Eski SSH sürümü','SSH yazılımı eski görünüyor ({ver}); bilinen açıklar olabilir.','İşletim sistemi/yazılım güncellemelerini yapın.'],['Outdated SSH version','SSH software looks old ({ver}); known vulnerabilities may apply.','Apply OS/firmware updates.']],
+ rpc:['low',['RPC servisleri açık','135/111 portları açık; genellikle gerekli değildir.','Gerekmiyorsa güvenlik duvarıyla kapatın.'],['RPC services open','Ports 135/111 open; usually not needed.','Block with a firewall if not required.']]
+};
+const SEVW={crit:20,high:10,med:4,low:1,info:0};
+const SEVO=['crit','high','med','low','info'];
+
+// =====================================================================
+//  CİHAZ TÜRLERİ / BÖLGELER / PORTLAR
+// =====================================================================
+const TY={router:['router','#38bdf8','core'],ap:['ap','#22d3ee','infra'],esp:['esp','#facc15','infra'],
+ pc:['pc','#a78bfa','compute'],server:['server','#94a3b8','compute'],nas:['nas','#60a5fa','compute'],
+ phone:['phone','#34d399','mobile'],tv:['tv','#f472b6','media'],speaker:['speaker','#c084fc','media'],console:['console','#fb7185','media'],
+ hub:['hub','#2dd4bf','smart'],iot:['iot','#5eead4','smart'],pi:['pi','#f43f5e','smart'],
+ camera:['camera','#f87171','security'],printer:['printer','#fbbf24','office'],unknown:['unknown','#64748b','unknown']};
+const ZONES=['infra','compute','mobile','media','smart','security','office','unknown'];
+const PN={21:'FTP',22:'SSH',23:'Telnet',53:'DNS',80:'HTTP',81:'HTTP',111:'RPC',135:'MSRPC',139:'NetBIOS',443:'HTTPS',445:'SMB',515:'LPD',548:'AFP',554:'RTSP',631:'IPP',1080:'SOCKS',1883:'MQTT',1900:'UPnP',2323:'Telnet',3306:'MySQL',3389:'RDP',5000:'UPnP/NAS',5001:'NAS',5432:'PostgreSQL',5555:'ADB',5900:'VNC',6379:'Redis',6668:'Tuya',7000:'AirPlay',7547:'TR-069',8000:'HTTP/SDK',8008:'Cast',8009:'Cast',8080:'HTTP',8081:'HTTP',8123:'Home Assistant',8443:'HTTPS',8883:'MQTTS',8888:'HTTP',9000:'HTTP',9100:'RAW print',9200:'Elastic',10000:'Webmin',27017:'MongoDB',32400:'Plex',34567:'DVR',37777:'Dahua',49152:'UPnP',62078:'iOS sync'};
+const PORTF={5555:'adb',23:'telnet',2323:'telnet',3389:'rdp',5900:'vnc',6379:'database',27017:'database',9200:'database',3306:'database',5432:'database',34567:'dvr',21:'ftp',445:'smb',1883:'mqtt',7547:'tr069',1080:'proxy',10000:'webmin',37777:'camproto',111:'rpc',135:'rpc'};
+const F={DEFCRED:1,ANONFTP:2,RTSP_OPEN:4,RTSP_AUTH:8,UPNP_IGD:16,SSDP:32,WEB_BASIC:64,WEB_401:128};
+const KNOWN_DNS={'1.1.1.1':'Cloudflare','1.0.0.1':'Cloudflare','8.8.8.8':'Google','8.8.4.4':'Google','9.9.9.9':'Quad9','149.112.112.112':'Quad9','208.67.222.222':'OpenDNS','208.67.220.220':'OpenDNS','94.140.14.14':'AdGuard','94.140.15.15':'AdGuard','195.175.39.39':'Türk Telekom','195.175.39.40':'Türk Telekom'};
+
+// =====================================================================
+//  DURUM
+// =====================================================================
+const $=s=>document.querySelector(s);
+const DEMO=location.search.indexOf('demo')>=0;
+let lang=(()=>{try{return localStorage.getItem('nm_lang')}catch(e){return null}})()||((navigator.language||'tr').slice(0,2)==='tr'?'tr':'en');
+let S=null,M=null,view='topology',sel=null,lastSig='',firstData=true,connectSince=0,setupShown='';
+let mapLayout='tree',mapQuery='',autoFit=true,vb=null,known=new Set();
+let devSort={k:'risk',r:false},devQuery='',devType='',secSev='';
+const OUI=new Map();
+const T=(k,v)=>{let s=(I18N[lang][k]!==undefined?I18N[lang][k]:I18N.tr[k]);if(s===undefined)return k;if(v)for(const x in v)s=s.split('{'+x+'}').join(v[x]);return s;};
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ipNum=ip=>(ip||'0.0.0.0').split('.').reduce((a,b)=>a*256+(+b),0);
+const ico=(n,c,cls)=>`<svg class="${cls||'i'}"${c?` style="color:${c}"`:''}><use href="#i-${n}"/></svg>`;
+const fmtAgo=s=>s<5?T('now'):s<60?`${s} sn ${T('ago')}`.replace(' sn',lang==='tr'?' sn':'s'):s<3600?`${Math.floor(s/60)} ${lang==='tr'?'dk':'min'} ${T('ago')}`:`${Math.floor(s/3600)} ${lang==='tr'?'sa':'h'} ${T('ago')}`;
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1800);}
+
+// =====================================================================
+//  MAC ÜRETİCİ VERİTABANI (/oui.bin)
+// =====================================================================
+async function loadOui(){
+  try{
+    const r=await fetch(DEMO?'oui.bin':'/oui.bin'); if(!r.ok) throw 0;
+    const b=new Uint8Array(await r.arrayBuffer()); let i=0; const n=b[i++]; const td=new TextDecoder();
+    for(let v=0;v<n;v++){const l=b[i++];const name=td.decode(b.subarray(i,i+l));i+=l;const c=(b[i]<<8)|b[i+1];i+=2;let p=0;
+      for(let k=0;k<c;k++){let x=0,sh=0,y;do{y=b[i++];x|=(y&127)<<sh;sh+=7;}while(y&128);p+=x;OUI.set(p,name);}}
+  }catch(e){ if(DEMO) Object.entries(Demo.oui).forEach(([k,v])=>OUI.set(parseInt(k,16),v)); }
+  lastSig=''; if(S) render();
+}
+const vendorOf=mac=>{if(!mac)return '';const p=parseInt(mac.replace(/:/g,'').slice(0,6),16);return OUI.get(p)||'';};
+const isRandom=mac=>!!mac&&(parseInt(mac[1],16)&2)===2;
+
+// =====================================================================
+//  SINIFLANDIRMA & ANALİZ
+// =====================================================================
+const macNum=m=>parseInt((m||'').replace(/:/g,''),16)||0;
+function classify(h,ctx){
+  if(h.me) return 'esp';
+  if(S.gw&&h.ip===S.gw) return 'router';
+  const p=new Set(h.p||[]),has=(...a)=>a.some(x=>p.has(x));
+  const v=h.vendor||'', vt=v.toLowerCase();
+  const tx=[h.n,h.m,h.sv,h.bn,h.s,v].join(' ').toLowerCase();
+  if(ctx.apMacs.some(a=>Math.abs(a-macNum(h.mac))<=8)) return 'ap';
+  if(/access point|extender|repeater|airties air|deco |mesh|unifi|eap\d|range ?ext/.test(tx)) return 'ap';
+  if(has(554,34567,37777)||/camera|ipc|nvr|dvr|hikvision|dahua|ezviz|imou|reolink|netsurveillance|xmeye|ipcam|webcam/.test(tx)) return 'camera';
+  if(has(9100,631,515)||/printer|ipp|epson|canon|brother|laserjet|deskjet|officejet|kyocera|xerox/.test(tx)) return 'printer';
+  if(/playstation|ps[45]|xbox|nintendo|switch|steam ?deck/.test(tx)||/nintendo|valve/.test(vt)) return 'console';
+  if(/sonos|spotify|echo|alexa|homepod|nest audio|google home|nest mini/.test(tx)||(vt==='amazon'&&!has(8008,8009))) return 'speaker';
+  if(has(8008,8009,5555)||/googlecast|chromecast|bravia|webos|tizen|vestel|android ?tv|roku|fire ?tv|shield|smart ?tv|mibox|\btv\b|-tv/.test(tx)||/roku|vestel/.test(vt)) return 'tv';
+  if(has(5000,5001,548,32400)||/synology|diskstation|qnap|truenas|openmediavault|\bnas\b|plex/.test(tx)||/synology|qnap/.test(vt)) return 'nas';
+  if(has(8123)||/home ?assistant|hass|homey|hubitat|smartthings|deconz|zigbee2mqtt/.test(tx)) return 'hub';
+  if(has(3306,5432,6379,27017,9200,10000)) return 'server';
+  if(has(3389,135)||h.nb||/desktop-|laptop-|macbook|imac|mac-?mini|windows|workstation/.test(tx)) return 'pc';
+  if(has(62078)||/iphone|ipad|android|galaxy|redmi|pixel|oneplus/.test(tx)) return 'phone';
+  if(/raspberry/.test(vt)) return 'pi';
+  if(has(1883,6668)||/tasmota|esphome|shelly|tuya|sonoff|hue|yeelight|kasa|tapo|homekit|\bhap\b|bulb|plug|esp_|esp-/.test(tx)||/espressif|tuya|signify|texas instruments|microchip|shelly/.test(vt)) return 'iot';
+  if(/apple/.test(vt)) return has(22,445,548,7000)?'pc':'phone';
+  if(/oppo|vivo|oneplus|realme|honor|motorola|xiaomi|samsung/.test(vt)&&!has(80,443,8080)) return 'phone';
+  if(/huawei|zte|tp-link|zyxel|netgear|ubiquiti|mikrotik|d-link|tenda|keenetic|airties|sagemcom|arcadyan|asus/.test(vt)&&has(80,443,53)) return 'ap';
+  if(/intel|azurewave|liteon|hon hai|dell|lenovo|wistron|asus|murata/.test(vt)) return 'pc';
+  if(has(139,445)) return 'pc';
+  if(has(22)) return 'server';
+  if(isRandom(h.mac)) return 'phone';
+  if(has(80,443,8080,8443,49152,1900)) return 'iot';
+  return 'unknown';
+}
+function bestChannel(chs){
+  const sc=c=>(chs[c-1]||0)+0.5*((chs[c-2]||0)+(chs[c]||0))+0.25*((chs[c-3]||0)+(chs[c+1]||0));
+  return [1,6,11].sort((a,b)=>sc(a)-sc(b))[0];
+}
+function analyze(){
+  const hs=(S.hosts||[]).map(h=>Object.assign({},h,{vendor:vendorOf(h.mac)}));
+  const w=S.wifi||{}, aps=S.aps||[], myB=(S.bssid||'').toUpperCase();
+  const mine=aps.find(a=>a.b===myB);
+  const myEnc=w.enc||(mine&&mine.e)||'';
+  const meshAps=aps.filter(a=>a.s&&a.s===S.ssid&&a.b!==myB&&a.e===myEnc);
+  const twinAps=aps.filter(a=>a.s&&a.s===S.ssid&&a.b!==myB&&a.e!==myEnc);
+  const apMacs=[macNum(myB)].concat(meshAps.map(a=>macNum(a.b))).filter(x=>x);
+  const ctx={apMacs:meshAps.map(a=>macNum(a.b))};
+  hs.forEach(h=>{h.type=classify(h,ctx);h.zone=TY[h.type][2];h.f=h.f||0;h.risks=[];});
+  const findings=[];const fmap={};
+  const add=(key,ip,extra)=>{let f=fmap[key];if(!f){f=fmap[key]={key,sev:FD[key][0],hosts:[],extra:extra||{}};findings.push(f);}if(ip&&f.hosts.indexOf(ip)<0)f.hosts.push(ip);if(extra)Object.assign(f.extra,extra);};
+  // Ağ seviyesi
+  if(myEnc==='OPEN') add('wifi_open');
+  else if(myEnc==='WEP') add('wifi_wep');
+  else if(myEnc==='WPA'||w.tkip) add('wifi_tkip');
+  if(w.wps) add('wifi_wps');
+  if(twinAps.length) add('evil_twin',null,{aps:twinAps.map(a=>a.b+' ('+a.e+', ch '+a.c+')').join(', ')});
+  if(S.inet&&!S.inet.ok&&S.phase!=='wifi') add('no_internet');
+  if(w.rssi&&w.rssi<-78) add('weak_signal');
+  const chs=w.chs||[],same=w.ch?chs[w.ch-1]:0,bc=bestChannel(chs);
+  if(w.ch&&same>=5&&bc!==w.ch) add('channel_busy',null,{ch:bc});
+  const gw=hs.find(h=>h.ip===S.gw);
+  if(gw&&(gw.f&F.UPNP_IGD)) add('upnp_igd',gw.ip);
+  if(gw&&(gw.p||[]).some(p=>p===80||p===8080)&&!(gw.p||[]).includes(443)) add('router_http',gw.ip);
+  (S.dns||[]).forEach(d=>{if(d&&d!=='0.0.0.0'&&d!==S.gw&&!KNOWN_DNS[d]&&!/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(d)) add('dns_unknown',null,{dns:d});});
+  // ARP
+  const byMac={};hs.forEach(h=>{if(h.mac&&h.mac!=='00:00:00:00:00:00'&&!h.me)(byMac[h.mac]=byMac[h.mac]||[]).push(h);});
+  Object.values(byMac).forEach(g=>{if(g.length>1){const hasGw=g.some(h=>h.ip===S.gw);g.forEach(h=>{add(hasGw?'arp_spoof':'arp_dup',h.ip);});}});
+  // Cihaz seviyesi
+  hs.forEach(h=>{
+    if(h.me) return;
+    const p=h.p||[];
+    if(h.nw) add('new_devices',h.ip);
+    if(h.f&F.DEFCRED) add('def_cred',h.ip,{cred:h.cr});
+    if(h.f&F.ANONFTP) add('anon_ftp',h.ip);
+    if(h.f&F.RTSP_OPEN) add('rtsp_open',h.ip);
+    else if(p.includes(554)&&!(h.f&F.RTSP_AUTH)) add('rtsp',h.ip);
+    p.forEach(x=>{const k=PORTF[x];if(k) add(k,h.ip);});
+    if(p.includes(8000)&&h.type==='camera') add('camproto',h.ip);
+    if((h.f&F.WEB_401)&&!p.includes(443)&&h.ip!==S.gw) add('http_login',h.ip);
+    const m=(h.bn||'').match(/OpenSSH_(\d+)\.(\d+)/i), d=(h.bn||'').match(/dropbear_(\d{4})/i);
+    if((m&&(+m[1]<8||(+m[1]===8&&+m[2]<4)))||(d&&+d[1]<2020)) add('old_ssh',h.ip,{ver:(m?m[0]:d[0])});
+  });
+  findings.forEach(f=>{f.hosts.forEach(ip=>{const h=hs.find(x=>x.ip===ip);if(h)h.risks.push(f);});});
+  hs.forEach(h=>{h.sev=SEVO.find(s=>h.risks.some(r=>r.sev===s))||'';h.label=labelOf(h);});
+  findings.sort((a,b)=>SEVO.indexOf(a.sev)-SEVO.indexOf(b.sev)||b.hosts.length-a.hosts.length);
+  let pen=0;findings.forEach(f=>{const w0=SEVW[f.sev];pen+=w0+Math.min(f.hosts.length>1?(f.hosts.length-1)*w0*0.25:0,w0);});
+  const worst=findings.length?findings[0].sev:'';const cap={crit:49,high:69,med:84,low:94}[worst]||100;
+  const score=Math.max(1,Math.min(cap,Math.round(100*Math.exp(-pen/150))));
+  const grade=score>=90?'A':score>=75?'B':score>=60?'C':score>=40?'D':'F';
+  const cnt={};SEVO.forEach(s=>cnt[s]=findings.filter(f=>f.sev===s).length);
+  return {hosts:hs,findings,score,grade,cnt,meshAps,twinAps,myEnc,bestCh:bc,mine};
+}
+function labelOf(h){
+  if(h.me) return T('t_esp');
+  if(h.n) return h.n;
+  if(h.m&&h.m.length<=26) return h.m;
+  if(h.type==='pi') return 'Raspberry Pi';
+  if(h.vendor&&h.type!=='unknown'){const v=h.vendor.split(/[ (\/]/)[0],t=T('t_'+h.type).split(' /')[0];return t.toLowerCase().indexOf(v.toLowerCase())>=0?t:v+' '+t;}
+  if(h.vendor) return h.vendor.split(/[ (]/)[0];
+  return T('t_'+h.type);
+}
+const hostBy=ip=>M&&M.hosts.find(h=>h.ip===ip);
+const sevColor=s=>({crit:'var(--crit)',high:'var(--high)',med:'var(--med)',low:'var(--low)',info:'var(--info)'}[s]||'var(--ok)');
+
+// =====================================================================
+//  API
+// =====================================================================
+async function api(path,opt){
+  if(DEMO) return Demo.api(path,opt);
+  const r=await fetch(path,Object.assign({cache:'no-store'},opt||{}));
+  return r.json();
+}
+async function poll(){
+  try{S=await api('/api/state');M=analyze();render();}
+  catch(e){const c=$('#stChip');c.className='chip bad';c.textContent=T('offline');}
+  const busy=S&&S.phase!=='done'&&S.phase!=='nocfg';
+  setTimeout(poll,busy?1200:4000);
+}
+async function rescan(){known=new Set();autoFit=true;await api('/api/rescan',{method:'POST'});toast(T('scanning')+'…');setTimeout(()=>{},0);}
+
+// =====================================================================
+//  ANA RENDER
+// =====================================================================
+const VIEWS=[['overview','grid'],['topology','topo'],['devices','list'],['security','shield'],['wifi','wifi'],['report','file']];
+function renderNav(){
+  const crit=M?M.cnt.crit+M.cnt.high:0, dev=M?M.hosts.length:0;
+  $('#navItems').innerHTML=VIEWS.map(([k,i])=>{
+    let c='';if(k==='devices'&&dev)c=`<span class="cnt">${dev}</span>`;if(k==='security'&&crit)c=`<span class="cnt c">${crit}</span>`;
+    return `<button class="nv${view===k?' on':''}" data-v="${k}">${ico(i)}<span class="lbl">${T(k)}</span>${c}</button>`;}).join('');
+  $('#langLbl').textContent=lang==='tr'?'English':'Türkçe';
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T(e.dataset.t));
+}
+function render(){
+  const ph=S.phase;
+  if(ph==='nocfg'||ph==='connecting'||!S.connected){showSetup(ph==='nocfg'?'cfg':'conn');return;}
+  if(setupShown){setupShown='';$('#setup').style.display='none';$('#app').style.display='';}
+  connectSince=0;
+  const done=ph==='done';
+  $('#pageTitle').textContent=T(view);
+  $('#netChip').lastElementChild.textContent=S.ssid+(DEMO?' · '+T('demo'):'');
+  const st=$('#stChip');
+  if(done){st.className='chip ok';st.innerHTML=`${ico('shield',null,'i')} ${T('done')} · ${M.hosts.length} ${T('devicesShort')}`;st.querySelector('svg').style.cssText='width:14px;height:14px';}
+  else{st.className='chip live';st.innerHTML=`<span class="pulse"></span>${T('st_'+ph)||T('scanning')} · %${S.progress}`;}
+  $('#prog i').style.width=done?'0':S.progress+'%';
+  $('#scanBtn').disabled=!done;
+  renderNav();
+  const sig=JSON.stringify([S.hosts,S.aps,S.wifi,S.inet,ph,view,lang,S.deep,S.monitor,S.events&&S.events.length,OUI.size]);
+  if(sig===lastSig&&view!=='topology') return;
+  const changed=sig!==lastSig; lastSig=sig;
+  const fn={overview:vOverview,topology:vTopology,devices:vDevices,security:vSecurity,wifi:vWifi,report:vReport}[view];
+  fn(changed);
+  if(sel&&$('#drawer').classList.contains('on')) renderDrawer();
+}
+function go(v){view=v;lastSig='';window.scrollTo(0,0);render();}
+
+// =====================================================================
+//  GENEL BAKIŞ
+// =====================================================================
+function kpi(label,val,sub,icon,color){return `<div class="kpi"><svg class="i ico" style="color:${color||'var(--tx3)'}"><use href="#i-${icon}"/></svg><small>${label}</small><b style="${color?'color:'+color:''}">${val}</b><span>${sub||''}</span></div>`;}
+function fText(f,i){let s=FD[f.key][lang==='tr'?1:2][i];for(const k in f.extra)s=s.split('{'+k+'}').join(String(f.extra[k]).replace('(bos)',lang==='tr'?'(boş)':'(empty)'));return s;}
+function vOverview(){
+  const w=S.wifi||{},inet=S.inet||{};
+  const nNew=M.hosts.filter(h=>h.nw).length;
+  const sc=M.score, scC=sc>=75?'var(--ok)':sc>=50?'var(--med)':'var(--crit)';
+  const types={};M.hosts.forEach(h=>types[h.type]=(types[h.type]||0)+1);
+  const tk=Object.keys(types).sort((a,b)=>types[b]-types[a]);
+  const tot=M.hosts.length||1;
+  const done=S.phase==='done';
+  $('#view').innerHTML=`
+  <div class="kpis">
+   ${kpi(T('k_devices'),M.hosts.length,done?fmtAgo(S.doneAgo||0):T('scanning')+'…','list')}
+   ${kpi(T('k_new'),nNew,nNew?M.hosts.filter(h=>h.nw).map(h=>h.ip).slice(0,2).join(', '):T('none'),'plus',nNew?'#c4b5fd':null)}
+   ${kpi(T('k_score'),done?`${sc}<span style="font-size:14px;color:var(--tx3)"> ${T('outOf')}</span>`:'…',done?`${T('grade')}: <b style="display:inline;font-size:13px;color:${scC}">${M.grade}</b>`:'','shield',done?scC:null)}
+   ${kpi(T('k_issues'),M.cnt.crit+M.cnt.high,`${M.cnt.crit} ${T('sev_crit').toLowerCase()} · ${M.cnt.high} ${T('sev_high').toLowerCase()}`,'alert',(M.cnt.crit+M.cnt.high)?'var(--crit)':null)}
+   ${kpi(T('k_inet'),inet.ok?T('online'):T('noinet'),esc(inet.isp||'')+(inet.city?' · '+esc(inet.city):''),'internet',inet.ok?'var(--ok)':'var(--crit)')}
+   ${kpi(T('k_wifi'),esc(M.myEnc||'?'),`${T('channel')} ${w.ch||'?'} · ${w.rssi||'?'} dBm`,'wifi')}
+  </div>
+  <div class="cols2">
+   <div class="grid">
+    <div class="mapwrap inov" id="mapHost"></div>
+    <div class="card"><h3>${ico('alert')} ${T('topFindings')}</h3>${M.findings.length?M.findings.slice(0,5).map(f=>`
+      <div class="ev" style="cursor:pointer" onclick="secSev='';go('security');setTimeout(()=>openFinding('${f.key}'),50)"><span class="sev ${f.sev}">${T('sev_'+f.sev)}</span><span>${esc(fText(f,0))}</span><span class="t">${f.hosts.length?f.hosts.length+' '+(f.hosts.length===1&&lang==='en'?'device':T('devicesShort')):''}</span></div>`).join(''):`<div class="muted">${done?T('noFindings'):T('scanning')+'…'}</div>`}</div>
+   </div>
+   <div class="grid" style="align-content:start">
+    <div class="card"><h3>${ico('grid')} ${T('devTypes')}</h3>
+     <div class="typebar">${tk.map(t=>`<i style="width:${types[t]/tot*100}%;background:${TY[t][1]}"></i>`).join('')}</div>
+     ${tk.map(t=>`<div class="tl">${ico(TY[t][0],TY[t][1])}<span>${T('t_'+t)}</span><b>${types[t]}</b></div>`).join('')||`<div class="muted">…</div>`}
+    </div>
+    <div class="card"><h3>${ico('clock')} ${T('events')}</h3>${(S.events||[]).slice(0,8).map(e=>`<div class="ev"><span class="dot ${e.k===6?'d-crit':e.k===3?'d-high':e.k===5?'d-ok':'d-info'}" style="margin-top:6px"></span><span>${T('ev'+e.k)}<br><span class="dim mono">${esc(e.d)}</span></span><span class="t">${fmtAgo(Math.max(0,S.up-e.u))}</span></div>`).join('')||'<div class="muted">—</div>'}</div>
+   </div>
+  </div>`;
+  mountMap($('#mapHost'),true);
+}
+
+// =====================================================================
+//  TOPOLOJİ
+// =====================================================================
+function vTopology(changed){
+  let host=$('#view .mapwrap');
+  if(!host||host.classList.contains('inov')){$('#view').innerHTML='<div class="mapwrap" id="mapHost"></div>';host=$('#mapHost');mountMap(host,false);}
+  else if(changed) drawMap();
+  else updateMapState();
+}
+let mapEl=null;
+function mountMap(host,compact){
+  host.innerHTML=`
+   <div class="maptop">
+    <div class="search">${ico('search')}<input id="mq" placeholder="${T('search')}" value="${esc(mapQuery)}"></div>
+    <div class="seg"><button data-l="tree" class="${mapLayout==='tree'?'on':''}">${T('tree')}</button><button data-l="radial" class="${mapLayout==='radial'?'on':''}">${T('radial')}</button></div>
+   </div>
+   <div class="maptools">
+    <button class="ibtn" data-z="1.25" title="+">${ico('plus')}</button><button class="ibtn" data-z="0.8" title="-">${ico('minus')}</button><button class="ibtn" data-z="fit" title="${T('fit')}">${ico('fit')}</button>
+   </div>
+   <svg class="map" xmlns="http://www.w3.org/2000/svg"></svg>
+   <div class="maplegend">${['crit','high','med'].map(s=>`<span><i class="dot d-${s}"></i>${T('sev_'+s)}</span>`).join('')}<span><i class="dot" style="background:#8b5cf6"></i>${T('new')}</span></div>
+   <div class="scanbadge chip live" id="scanBadge"><span class="pulse"></span><span></span></div>`;
+  mapEl=host.querySelector('svg.map');
+  host.querySelector('#mq').addEventListener('input',e=>{mapQuery=e.target.value.toLowerCase();applyQuery();});
+  host.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{mapLayout=b.dataset.l;autoFit=true;host.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));drawMap();});
+  host.querySelectorAll('.maptools button').forEach(b=>b.onclick=()=>{const z=b.dataset.z;if(z==='fit'){autoFit=true;fitView();}else zoomAt(parseFloat(z));});
+  attachPanZoom(mapEl);
+  vb=null;drawMap();
+}
+// --- düğüm çizimi ---
+const NW=184,NH=54;
+function nodeCard(n){
+  const c=TY[n.type]?TY[n.type][1]:'#38bdf8';
+  const isNew=!known.has(n.id);known.add(n.id);
+  const w=n.w||NW,h=n.h||NH;
+  const sevDot=n.sev?`<circle cx="${w-12}" cy="12" r="5" fill="${sevColor(n.sev)}"/>`:'';
+  const newTag=n.nw?`<g transform="translate(${w-44},${h-16})"><rect width="36" height="13" rx="4" fill="#4c1d95"/><text x="18" y="9.8" text-anchor="middle" fill="#ddd6fe" font-size="8.5" font-weight="700">${T('new')}</text></g>`:'';
+  const t=n.label.length>(w>200?24:17)?n.label.slice(0,w>200?23:16)+'…':n.label;
+  return `<g class="nd${isNew?' new':''}${sel===n.id?' sel':''}" data-id="${esc(n.id)}" data-q="${esc((n.q||'').toLowerCase())}" transform="translate(${n.x-w/2},${n.y-h/2})">
+   <g class="in"><rect class="bx" width="${w}" height="${h}" rx="11"/>
+   <rect x="8" y="${(h-36)/2}" width="36" height="36" rx="9" fill="${c}1f" stroke="${c}55"/>
+   <use href="#i-${TY[n.type]?TY[n.type][0]:n.type}" x="16" y="${(h-20)/2}" width="20" height="20" style="color:${c}"/>
+   <text class="ttl" x="54" y="${h/2-3}">${esc(t)}</text><text class="sub" x="54" y="${h/2+13}">${esc(n.sub)}</text>${sevDot}${newTag}</g></g>`;
+}
+function nodeRound(n){
+  const c=TY[n.type]?TY[n.type][1]:'#38bdf8',r=n.r||26;
+  const isNew=!known.has(n.id);known.add(n.id);
+  const t=n.label.length>18?n.label.slice(0,17)+'…':n.label;
+  return `<g class="nd${isNew?' new':''}${sel===n.id?' sel':''}" data-id="${esc(n.id)}" data-q="${esc((n.q||'').toLowerCase())}" transform="translate(${n.x},${n.y})">
+   <g class="in"><circle class="bx" r="${r}"/><circle r="${r-5}" fill="${c}1a"/>
+   <use href="#i-${TY[n.type]?TY[n.type][0]:n.type}" x="${-r*.5}" y="${-r*.5}" width="${r}" height="${r}" style="color:${c}"/>
+   ${n.sev?`<circle cx="${r*.72}" cy="${-r*.72}" r="6" fill="${sevColor(n.sev)}" stroke="#0e1628" stroke-width="2"/>`:''}
+   ${n.nw?`<circle cx="${-r*.72}" cy="${-r*.72}" r="6" fill="#8b5cf6" stroke="#0e1628" stroke-width="2"/>`:''}
+   <text class="ttl" y="${r+17}" text-anchor="middle">${esc(t)}</text><text class="sub" y="${r+31}" text-anchor="middle">${esc(n.sub)}</text></g></g>`;
+}
+function topoModel(){
+  const inet=S.inet||{};
+  const gw=M.hosts.find(h=>h.ip===S.gw);
+  const internet={id:'inet',type:'internet',label:T('t_internet'),sub:inet.ok?(inet.isp||inet.ip||T('online')):T('noinet'),q:'internet '+(inet.isp||'')+' '+(inet.ip||''),w:220,h:58};
+  TY.internet=['internet','#818cf8','core'];
+  const router={id:gw?gw.ip:(S.gw||'gw'),type:'router',label:gw?gw.label:T('t_router'),sub:S.gw||'',sev:gw&&gw.sev,q:gw?[gw.ip,gw.mac,gw.label,gw.vendor,gw.m].join(' '):'',w:236,h:62};
+  const devs=M.hosts.filter(h=>h.ip!==S.gw).map(h=>({id:h.ip,type:h.type,label:h.label,sub:h.ip,sev:h.sev,nw:h.nw,zone:h.zone,q:[h.ip,h.mac,h.label,h.vendor,h.m,T('t_'+h.type)].join(' ')}));
+  // eşleşmeyen mesh erişim noktaları
+  M.meshAps.forEach(a=>{const mn=macNum(a.b);if(!M.hosts.some(h=>h.type==='ap'&&Math.abs(macNum(h.mac)-mn)<=8))devs.push({id:'ap:'+a.b,type:'ap',label:T('t_ap'),sub:a.b.slice(9)+' · ch'+a.c,zone:'infra',q:'ap mesh '+a.b,virt:true});});
+  return {internet,router,devs};
+}
+function drawMap(){
+  if(!mapEl||!M) return;
+  const tm=topoModel();
+  const scanning=S.phase!=='done';
+  let s='',bounds;
+  if(mapLayout==='tree'){
+    const zones=ZONES.map(z=>({z,items:tm.devs.filter(d=>d.zone===z).sort((a,b)=>(a.type<b.type?-1:a.type>b.type?1:0)||ipNum(a.id)-ipNum(b.id))})).filter(z=>z.items.length);
+    const GX=12,GY=12,PAD=16,HDR=34,rr0=mapEl.getBoundingClientRect(),asp=(rr0.width||1200)/(rr0.height||700),maxW=Math.max(560,Math.min(1500,asp*1000));
+    zones.forEach(z=>{const n=z.items.length;z.cols=n<=2?n:n<=4?2:n<=9?3:4;z.rows=Math.ceil(n/z.cols);z.w=z.cols*NW+(z.cols-1)*GX+PAD*2;z.h=HDR+z.rows*NH+(z.rows-1)*GY+PAD;});
+    const rows=[];let cur=[],cw=0;
+    zones.forEach(z=>{if(cur.length&&cw+z.w+40>maxW){rows.push(cur);cur=[];cw=0;}cur.push(z);cw+=z.w+(cur.length>1?40:0);});
+    if(cur.length) rows.push(cur);
+    const cx=0;let y=290;
+    tm.internet.x=cx;tm.internet.y=40;tm.router.x=cx;tm.router.y=160;
+    let minX=-160,maxX=160;
+    rows.forEach(r=>{const tw=r.reduce((a,z)=>a+z.w,0)+(r.length-1)*40;let x=cx-tw/2;const rh=Math.max(...r.map(z=>z.h));r.y=y;
+      r.forEach(z=>{z.x=x;z.y=y+40;x+=z.w+40;minX=Math.min(minX,z.x);maxX=Math.max(maxX,z.x+z.w);});y+=rh+40+50;});
+    const trunkX=rows.length>1?minX-34:cx;
+    // bağlantılar
+    let L=`<path class="lk${S.inet&&S.inet.ok?'':' down'}" d="M${cx} ${40+29} V${160-31}"/>`;
+    rows.forEach((r,ri)=>{const by=r.y+10;
+      const xs=r.map(z=>z.x+z.w/2);const x1=Math.min(...xs,ri===0?cx:trunkX),x2=Math.max(...xs,ri===0?cx:trunkX);
+      if(ri===0) L+=`<path class="lk" d="M${cx} ${160+31} V${by}"/>`;
+      L+=`<path class="lk" d="M${x1} ${by} H${x2}"/>`;
+      r.forEach(z=>{L+=`<path class="lk${z.z==='infra'||z.z==='mobile'?' wl':''}" d="M${z.x+z.w/2} ${by} V${z.y}"/>`;});});
+    if(rows.length>1) L+=`<path class="lk" d="M${cx} ${rows[0].y+10} H${trunkX} V${rows[rows.length-1].y+10}"/>`;
+    // bölgeler
+    let Z='';
+    zones.forEach(z=>{Z+=`<g class="zone"><rect class="zb" x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="14"/><text class="zt" x="${z.x+PAD}" y="${z.y+22}">${esc(T('zone_'+z.z))}</text><text class="zc" x="${z.x+z.w-PAD}" y="${z.y+22}" text-anchor="end">${z.items.length}</text></g>`;
+      z.items.forEach((d,i)=>{d.x=z.x+PAD+(i%z.cols)*(NW+GX)+NW/2;d.y=z.y+HDR+Math.floor(i/z.cols)*(NH+GY)+NH/2;});});
+    const N=zones.map(z=>z.items.map(nodeCard).join('')).join('')+nodeCard(tm.internet)+nodeCard(tm.router);
+    const rad=scanning?`<g class="radar on"><circle cx="${cx}" cy="160" r="70" fill="none" stroke="#1e3a5f"/><g class="swp" style="transform-origin:${cx}px 160px"><path d="M${cx} 160 L${cx+140} 160 A140 140 0 0 1 ${cx+140*Math.cos(.7)} ${160+140*Math.sin(.7)} Z" fill="url(#swg)"/></g></g>`:'';
+    s=`${rad}<g class="${scanning?'scanning':''}">${L}</g>${Z}${N}`;
+    bounds={x:Math.min(minX,trunkX)-40,y:0,w:(maxX-Math.min(minX,trunkX))+80,h:Math.max(y,300)};
+  }else{
+    const ds=tm.devs.slice().sort((a,b)=>ZONES.indexOf(a.zone)-ZONES.indexOf(b.zone)||ipNum(a.id)-ipNum(b.id));
+    const n=ds.length,cx=0,cy=0,inner=Math.ceil(n*0.42),rings=n<=14?[n]:[inner,n-inner];
+    const R=rings.length===1?[[Math.max(260,n*26),Math.max(220,n*20)]]:[[280,220],[500,390]];
+    let k=0;const gap=22*Math.PI/180,span=2*Math.PI-2*gap;
+    rings.forEach((cnt,ri)=>{for(let i=0;i<cnt;i++,k++){const a=-Math.PI/2+gap+span*(i+0.5+(ri?0.5:0))/cnt;ds[k].x=cx+R[ri][0]*Math.cos(a);ds[k].y=cy+R[ri][1]*Math.sin(a);}});
+    tm.router.x=cx;tm.router.y=cy;tm.router.r=40;tm.internet.x=cx;tm.internet.y=cy-(R[R.length-1][1]+40);tm.internet.r=30;
+    let L=`<line class="lk${S.inet&&S.inet.ok?'':' down'}" x1="${cx}" y1="${cy}" x2="${tm.internet.x}" y2="${tm.internet.y}"/>`;
+    ds.forEach(d=>{L+=`<line class="lk${d.zone==='mobile'||d.zone==='infra'?' wl':''}" x1="${cx}" y1="${cy}" x2="${d.x.toFixed(1)}" y2="${d.y.toFixed(1)}" style="stroke:${TY[d.type][1]}55"/>`;});
+    const rr=R[R.length-1];
+    const rad=scanning?`<g class="radar on"><circle cx="0" cy="0" r="${rr[1]*.5}" fill="none" stroke="#1e3a5f" stroke-dasharray="2 6"/><g class="swp" style="transform-origin:0px 0px"><path d="M0 0 L${rr[0]+40} 0 A${rr[0]+40} ${rr[0]+40} 0 0 1 ${(rr[0]+40)*Math.cos(.6)} ${(rr[0]+40)*Math.sin(.6)} Z" fill="url(#swg)"/></g></g>`:'';
+    s=`${rad}<g class="${scanning?'scanning':''}">${L}</g>${ds.map(nodeRound).join('')}${nodeRound(tm.internet)}${nodeRound(tm.router)}`;
+    bounds={x:-rr[0]-110,y:tm.internet.y-50,w:2*rr[0]+220,h:(rr[1]+70)-(tm.internet.y-50)};
+  }
+  mapEl.innerHTML=s;
+  mapEl._bounds=bounds;
+  if(autoFit||!vb) fitView(); else applyVb();
+  applyQuery();updateMapState();
+}
+function updateMapState(){
+  const b=document.getElementById('scanBadge');
+  if(b){const on=S.phase!=='done';b.classList.toggle('on',on);if(on)b.lastElementChild.textContent=`${T('st_'+S.phase)} · %${S.progress}`;}
+}
+function applyQuery(){
+  if(!mapEl) return;
+  mapEl.querySelectorAll('.nd').forEach(g=>g.classList.toggle('fade',!!mapQuery&&g.dataset.q.indexOf(mapQuery)<0));
+}
+// --- pan & zoom ---
+function fitView(){
+  if(!mapEl||!mapEl._bounds) return;
+  const b=mapEl._bounds,r=mapEl.getBoundingClientRect(),ar=(r.width||1)/(r.height||1);
+  let w=b.w,h=b.h;if(w/h>ar)h=w/ar;else w=h*ar;
+  vb={x:b.x+b.w/2-w/2,y:b.y+b.h/2-h/2,w,h};applyVb();
+}
+function applyVb(){if(mapEl&&vb)mapEl.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);}
+function zoomAt(f,cx,cy){
+  if(!vb) return;autoFit=false;
+  const r=mapEl.getBoundingClientRect();
+  const px=cx==null?.5:(cx-r.left)/r.width,py=cy==null?.5:(cy-r.top)/r.height;
+  const nw=Math.min(8000,Math.max(200,vb.w/f)),nh=vb.h*(nw/vb.w);
+  vb={x:vb.x+(vb.w-nw)*px,y:vb.y+(vb.h-nh)*py,w:nw,h:nh};applyVb();
+}
+function attachPanZoom(svg){
+  const pts=new Map();let moved=false,last=null,pinch=0,downT=null;
+  svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.deltaY<0?1.15:1/1.15,e.clientX,e.clientY);},{passive:false});
+  svg.addEventListener('pointerdown',e=>{downT=e.target;svg.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=false;last={x:e.clientX,y:e.clientY};if(pts.size===2){const [a,b]=[...pts.values()];pinch=Math.hypot(a.x-b.x,a.y-b.y);}});
+  svg.addEventListener('pointermove',e=>{
+    if(!pts.has(e.pointerId)||!vb) return;
+    pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pts.size===2){const [a,b]=[...pts.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch){zoomAt(d/pinch,(a.x+b.x)/2,(a.y+b.y)/2);}pinch=d;moved=true;return;}
+    const dx=e.clientX-last.x,dy=e.clientY-last.y;
+    if(Math.abs(dx)+Math.abs(dy)>3){moved=true;autoFit=false;svg.classList.add('drag');}
+    if(moved){const r=svg.getBoundingClientRect();vb.x-=dx*vb.w/r.width;vb.y-=dy*vb.h/r.height;applyVb();}
+    last={x:e.clientX,y:e.clientY};
+  });
+  const up=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=0;svg.classList.remove('drag');
+    if(!moved&&e.type==='pointerup'&&downT){const g=downT.closest('.nd');if(g)openDevice(g.dataset.id);}};
+  svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+}
+window.addEventListener('resize',()=>{if(autoFit)fitView();});
+
+// =====================================================================
+//  CİHAZLAR
+// =====================================================================
+function portChips(h,max){
+  const p=(h.p||[]);const out=p.slice(0,max||99).map(x=>{const k=PORTF[x];const sv=k?FD[k][0]:'';return `<span class="pchip ${sv==='crit'?'c':sv==='high'?'h':sv==='med'?'m':''}" title="${esc(PN[x]||'')}">${x}</span>`;}).join('');
+  return out+(p.length>(max||99)?`<span class="dim" style="font-size:11px">+${p.length-max}</span>`:'');
+}
+function devIcon(h){const c=TY[h.type][1];return `<div class="ic" style="background:${c}14;border-color:${c}44">${ico(TY[h.type][0],c)}</div>`;}
+function vDevices(changed){
+  if(!$('#devTbl')){
+    $('#view').innerHTML=`<div class="tbar"><div class="search" style="background:var(--card)">${ico('search')}<input id="dq" placeholder="${T('search')}" value="${esc(devQuery)}"></div><div class="fchips" id="dtypes"></div></div><div class="tblwrap"><table class="tbl" id="devTbl"><thead></thead><tbody></tbody></table></div>`;
+    $('#dq').addEventListener('input',e=>{devQuery=e.target.value.toLowerCase();fillDevices();});
+  }
+  fillDevices();
+}
+function fillDevices(){
+  const types={};M.hosts.forEach(h=>types[h.type]=(types[h.type]||0)+1);
+  $('#dtypes').innerHTML=`<button class="fchip${!devType?' on':''}" data-ty="">${T('all')} · ${M.hosts.length}</button>`+Object.keys(types).map(t=>`<button class="fchip${devType===t?' on':''}" data-ty="${t}">${ico(TY[t][0],TY[t][1])} ${T('t_'+t)} · ${types[t]}</button>`).join('');
+  $('#dtypes').querySelectorAll('button').forEach(b=>b.onclick=()=>{devType=b.dataset.ty;fillDevices();});
+  const cols=[['dev','c_device'],['type','c_type'],['ip','c_ip'],['mac','c_mac'],['ports','c_ports'],['risk','c_risk']];
+  $('#devTbl thead').innerHTML='<tr>'+cols.map(([k,l])=>`<th data-k="${k}" class="${devSort.k===k?'s'+(devSort.r?' r':''):''}">${T(l)}</th>`).join('')+'</tr>';
+  $('#devTbl thead').querySelectorAll('th').forEach(th=>th.onclick=()=>{devSort={k:th.dataset.k,r:devSort.k===th.dataset.k?!devSort.r:false};fillDevices();});
+  let rows=M.hosts.filter(h=>(!devType||h.type===devType)&&(!devQuery||[h.ip,h.mac,h.label,h.vendor,h.m,h.n,T('t_'+h.type)].join(' ').toLowerCase().indexOf(devQuery)>=0));
+  const sv=h=>h.sev?SEVO.indexOf(h.sev):9;
+  const key={dev:h=>h.label.toLowerCase(),type:h=>T('t_'+h.type),ip:h=>ipNum(h.ip),mac:h=>h.vendor||'~',ports:h=>-(h.p||[]).length,risk:h=>sv(h)*1000+ipNum(h.ip)%1000}[devSort.k];
+  rows.sort((a,b)=>{const x=key(a),y=key(b);return (x<y?-1:x>y?1:0)*(devSort.r?-1:1);});
+  $('#devTbl tbody').innerHTML=rows.map(h=>`<tr data-ip="${h.ip}" class="${sel===h.ip?'sel':''}">
+    <td><div class="dev">${devIcon(h)}<div><b>${esc(h.label)}${h.nw?`<span class="tag new">${T('new')}</span>`:''}${h.me?`<span class="tag">${T('me')}</span>`:''}</b><small>${esc(h.m||h.vendor||'')}</small></div></div></td>
+    <td class="muted">${T('t_'+h.type)}</td><td class="mono">${h.ip}</td>
+    <td><span class="mono">${h.mac}</span><br><small class="dim">${esc(h.vendor||(isRandom(h.mac)?T('randMac').split(' —')[0]:''))}</small></td>
+    <td>${portChips(h,6)||'<span class="dim">—</span>'}</td>
+    <td>${h.sev?`<span class="sev ${h.sev}">${T('sev_'+h.sev)}</span>`:`<span class="sev ok">${T('sev_ok')}</span>`}</td></tr>`).join('')||`<tr><td colspan="6" class="empty">—</td></tr>`;
+  $('#devTbl tbody').querySelectorAll('tr[data-ip]').forEach(tr=>tr.onclick=()=>openDevice(tr.dataset.ip));
+}
+
+// =====================================================================
+//  GÜVENLİK
+// =====================================================================
+function gauge(score,grade){
+  const r=62,c=2*Math.PI*r,p=score/100,col=score>=75?'#22c55e':score>=50?'#eab308':'#ef4444';
+  return `<div class="gauge"><svg viewBox="0 0 150 150" width="150" height="150"><circle cx="75" cy="75" r="${r}" fill="none" stroke="#16213a" stroke-width="12"/>
+   <circle cx="75" cy="75" r="${r}" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${c*p} ${c}" transform="rotate(-90 75 75)" style="transition:stroke-dasharray .8s"/></svg>
+   <div class="g"><div><b style="color:${col}">${grade}</b><br><small>${score} ${T('outOf')}</small></div></div></div>`;
+}
+function hostChip(ip){const h=hostBy(ip);if(!h)return `<span class="hchip mono">${esc(ip)}</span>`;return `<span class="hchip" onclick="openDevice('${h.ip}')">${ico(TY[h.type][0],TY[h.type][1])}${esc(h.label)} <span class="dim mono">${h.ip}</span></span>`;}
+function vSecurity(){
+  const done=S.phase==='done',mx=Math.max(1,...SEVO.map(s=>M.cnt[s]));
+  const list=M.findings.filter(f=>!secSev||f.sev===secSev);
+  $('#view').innerHTML=`
+  <div class="cols2" style="margin-bottom:14px">
+   <div class="card"><h3>${ico('shield')} ${T('k_score')}</h3><div class="score">${done?gauge(M.score,M.grade):'<div class="spin"></div>'}
+    <div class="sevbars">${SEVO.map(s=>`<div class="sevbar"><span>${T('sev_'+s)}</span><div class="tr"><i style="width:${M.cnt[s]/mx*100}%;background:${sevColor(s)}"></i></div><b>${M.cnt[s]}</b></div>`).join('')}</div></div></div>
+   <div class="card"><h3>${ico('topo')} ${T('scope')}</h3><div class="kv">
+     <div>${T('flags')}</div><div><span class="sev ${S.scanDeep?'high':'info'}">${S.scanDeep?T('deepMode'):T('quick')}</span></div>
+     <div>${T('k_devices')}</div><div>${M.hosts.length}</div>
+     <div>${T('c_ports')}</div><div>${S.scanDeep?49:30} TCP</div>
+     <div>${lang==='tr'?'Süre':'Duration'}</div><div>${S.elapsed||0} s</div>
+     <div>${T('gw')}</div><div class="mono">${esc(S.gw||'')}</div></div>
+     ${!S.scanDeep?`<div class="note" style="margin-top:12px">${T('deepTip')} <a href="#" onclick="openSettings();return false">${T('settings')} →</a></div>`:''}</div>
+  </div>
+  <div class="tbar"><div class="fchips">${['',...SEVO].map(s=>`<button class="fchip${secSev===s?' on':''}" onclick="secSev='${s}';lastSig='';render()">${s?`<i class="dot d-${s}"></i>${T('sev_'+s)} · ${M.cnt[s]}`:`${T('all')} · ${M.findings.length}`}</button>`).join('')}</div></div>
+  <div id="flist">${list.map(f=>`
+   <div class="finding" id="f-${f.key}"><div class="fh" onclick="this.parentNode.classList.toggle('open')"><span class="bar" style="background:${sevColor(f.sev)}"></span>
+    <div style="flex:1"><b>${esc(fText(f,0))}</b><p>${esc(fText(f,1))}</p></div><span class="sev ${f.sev}">${T('sev_'+f.sev)}</span></div>
+    <div class="fb">${f.hosts.length?`<div class="dim" style="font-size:12px;text-transform:uppercase;letter-spacing:.6px">${T('affected')} (${f.hosts.length})</div>${f.hosts.map(hostChip).join('')}`:''}
+     ${f.extra&&f.extra.aps?`<div class="mono dim" style="margin-top:8px">${esc(f.extra.aps)}</div>`:''}${f.extra&&f.extra.dns?`<div class="mono dim" style="margin-top:8px">DNS: ${esc(f.extra.dns)}</div>`:''}
+     <div class="fix"><b>${T('howfix')}</b><br>${esc(fText(f,2))}</div></div></div>`).join('')||`<div class="card empty">${done?T('noFindings'):T('scanning')+'…'}</div>`}</div>`;
+}
+function openFinding(k){const e=document.getElementById('f-'+k);if(e){e.classList.add('open');e.scrollIntoView({behavior:'smooth',block:'center'});}}
+
+// =====================================================================
+//  WI-FI
+// =====================================================================
+function bars(r){const n=r>-55?4:r>-67?3:r>-75?2:r>-85?1:0;return `<span class="bars4">${[5,8,11,14].map((h,i)=>`<i class="${i<n?'on':''}" style="height:${h}px"></i>`).join('')}</span>`;}
+function spectrum(aps,myB){
+  const W=900,H=240,L=36,R=12,Tp=14,B=30,cw=(W-L-R)/14,x=c=>L+c*cw,y=r=>Tp+(H-Tp-B)*(1-(Math.max(-95,Math.min(-25,r))+95)/70);
+  let g='';for(let r=-30;r>=-90;r-=10)g+=`<line x1="${L}" x2="${W-R}" y1="${y(r)}" y2="${y(r)}" stroke="#16213a"/><text x="${L-6}" y="${y(r)+4}" fill="#64748b" font-size="10" text-anchor="end">${r}</text>`;
+  for(let c=1;c<=13;c++)g+=`<text x="${x(c)}" y="${H-10}" fill="#64748b" font-size="11" text-anchor="middle">${c}</text>`;
+  const pal=['#38bdf8','#a78bfa','#f472b6','#34d399','#fbbf24','#fb7185','#60a5fa','#2dd4bf','#c084fc','#f97316'];
+  const sorted=aps.slice().sort((a,b)=>a.r-b.r);const lab=[];
+  sorted.forEach((a,i)=>{if(a.c<1||a.c>13)return;const mine=a.b===myB,tw=M.twinAps.includes(a),c=mine?'#22d3ee':tw?'#ef4444':pal[i%pal.length];
+    const x0=x(a.c-2),x1=x(a.c+2),yt=y(a.r),yb=y(-95);
+    const yc=yb+(yt-yb)/0.75;
+    g+=`<path d="M${x0} ${yb} C${x0+cw*1.2} ${yc}, ${x1-cw*1.2} ${yc}, ${x1} ${yb}" fill="${c}${mine?'33':'14'}" stroke="${c}" stroke-width="${mine?2.4:1.2}"/>`;
+    lab.push({a,c,mine,yt});});
+  // etiketler: önce bu ağ, sonra en güçlüler; çakışanlar atlanır
+  const placed=[];let tx='';
+  lab.sort((p,q)=>(q.mine-p.mine)||(q.a.r-p.a.r)).forEach(l=>{
+    if(!(l.mine||l.a.r>-78)) return;
+    if(placed.some(p=>Math.abs(p[0]-l.a.c)<3&&Math.abs(p[1]-l.yt)<16)) return;
+    placed.push([l.a.c,l.yt]);
+    tx+=`<text x="${x(l.a.c)}" y="${l.yt-6}" fill="${l.c}" font-size="${l.mine?12:10.5}" font-weight="${l.mine?700:500}" text-anchor="middle">${esc(l.a.s||'('+T('hidden')+')').slice(0,16)}</text>`;});
+  g+=tx;
+  return `<svg class="spec" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg>`;
+}
+function vWifi(){
+  const w=S.wifi||{},inet=S.inet||{},aps=(S.aps||[]).slice().sort((a,b)=>b.r-a.r),myB=(S.bssid||'').toUpperCase();
+  const enc=e=>`<span class="sev ${e==='OPEN'?'crit':e==='WEP'?'crit':e==='WPA'?'high':'ok'}">${e}</span>`;
+  $('#view').innerHTML=`
+  <div class="cols2" style="margin-bottom:14px">
+   <div class="card"><h3>${ico('wifi')} ${T('spectrum')}</h3>${spectrum(aps,myB)}<div class="muted" style="font-size:12.5px;margin-top:6px">${T('channel')} ${w.ch}: ${(w.chs||[])[w.ch-1]||0} ${lang==='tr'?'ağ':'networks'} · ${lang==='tr'?'Önerilen kanal':'Suggested channel'}: <b style="color:var(--ok)">${M.bestCh}</b></div></div>
+   <div class="card"><h3>${ico('internet')} ${T('conn')}</h3><div class="kv">
+    <div>${T('ssid')}</div><div><b>${esc(S.ssid)}</b></div>
+    <div>${T('bssid')}</div><div class="mono">${esc(S.bssid||'')}</div>
+    <div>${T('enc')}</div><div>${enc(M.myEnc||'?')} ${w.wps?'<span class="sev high">WPS</span>':''} ${w.tkip?'<span class="sev high">TKIP</span>':''}</div>
+    <div>${T('signal')}</div><div>${bars(w.rssi)} ${w.rssi} dBm</div>
+    <div>${T('channel')}</div><div>${w.ch} (2.4 GHz)</div>
+    <div>${T('gw')}</div><div class="mono">${esc(S.gw||'')}</div>
+    <div>${T('dns')}</div><div class="mono">${(S.dns||[]).filter(d=>d&&d!=='0.0.0.0').map(d=>esc(d)+(KNOWN_DNS[d]?` <span class="dim">(${KNOWN_DNS[d]})</span>`:d===S.gw?' <span class="dim">(router)</span>':'')).join('<br>')||'—'}</div>
+    <div>${T('pubip')}</div><div class="mono">${esc(inet.ip||'—')}</div>
+    <div>${T('isp')}</div><div>${esc(inet.isp||'—')}${inet.city?` <span class="dim">· ${esc(inet.city)}, ${esc(inet.country)}</span>`:''}</div></div></div>
+  </div>
+  <div class="tblwrap"><table class="tbl"><thead><tr><th>${T('ssid')}</th><th>${T('bssid')}</th><th>${T('channel')}</th><th>${T('signal')}</th><th>${T('enc')}</th><th>${T('flags')}</th></tr></thead><tbody>
+  ${aps.map(a=>{const mine=a.b===myB,mesh=M.meshAps.includes(a),tw=M.twinAps.includes(a);return `<tr style="cursor:default;${mine?'background:#38bdf80d':''}">
+   <td><b>${a.s?esc(a.s):`<i class="dim">(${T('hidden')})</i>`}</b></td><td><span class="mono">${a.b}</span><br><small class="dim">${esc(vendorOf(a.b))}</small></td><td>${a.c}</td><td>${bars(a.r)} <span class="mono">${a.r}</span></td>
+   <td>${enc(a.e)} ${a.w?'<span class="sev high">WPS</span>':''} ${a.t?'<span class="sev high">TKIP</span>':''}</td>
+   <td>${mine?`<span class="sev info">${T('thisNet')}</span>`:''}${mesh?`<span class="sev low">${T('mesh')}</span>`:''}${tw?`<span class="sev crit">${T('twin')}</span>`:''}</td></tr>`;}).join('')}
+  </tbody></table></div>`;
+}
+
+// =====================================================================
+//  RAPOR
+// =====================================================================
+function vReport(){
+  const now=new Date().toLocaleString(lang==='tr'?'tr-TR':'en-GB');
+  const hs=M.hosts.slice().sort((a,b)=>ipNum(a.ip)-ipNum(b.ip));
+  $('#view').innerHTML=`
+  <div class="tbar noprint" style="justify-content:flex-end"><button class="btn" onclick="exportCsv()">${ico('dl')} ${T('r_csv')}</button><button class="btn" onclick="exportJson()">${ico('dl')} ${T('r_json')}</button><button class="btn pri" onclick="window.print()">${ico('file')} ${T('r_print')}</button></div>
+  <div class="report">
+   <div class="rhead"><div><div style="color:#0284c7;font-weight:700;letter-spacing:.5px;font-size:12px">AĞ HARİTASI · NETMAP</div><h1>${T('r_title')}</h1>
+    <div style="color:#475569;margin-top:6px">${T('r_net')}: <b>${esc(S.ssid)}</b> · ${T('gw')}: ${esc(S.gw||'')} · ${T('r_date')}: ${now}</div></div>
+    <div class="rscore"><b style="color:${M.score>=75?'#16a34a':M.score>=50?'#ca8a04':'#dc2626'}">${M.grade}</b>${M.score} / 100</div></div>
+   <h2>${T('r_summary')}</h2><p>${T('r_sumtxt',{n:hs.length,c:M.cnt.crit,h:M.cnt.high,m:M.cnt.med})}</p>
+   <p>Wi-Fi: ${esc(M.myEnc)}${S.wifi.wps?' + WPS':''} · ${T('channel')} ${S.wifi.ch} · ${S.wifi.rssi} dBm · ${T('isp')}: ${esc(S.inet.isp||'—')}</p>
+   <h2>${T('findings')} (${M.findings.length})</h2>
+   <table><thead><tr><th>${T('c_risk')}</th><th>${T('findings')}</th><th>${T('affected')}</th><th>${T('howfix')}</th></tr></thead><tbody>
+   ${M.findings.map(f=>`<tr><td><span class="rs ${f.sev}">${T('sev_'+f.sev)}</span></td><td><b>${esc(fText(f,0))}</b><br>${esc(fText(f,1))}</td><td>${f.hosts.map(ip=>{const h=hostBy(ip);return esc(h?h.label:ip)+' ('+ip+')';}).join('<br>')||'—'}</td><td>${esc(fText(f,2))}</td></tr>`).join('')||`<tr><td colspan="4">${T('noFindings')}</td></tr>`}</tbody></table>
+   <h2>${T('devices')} (${hs.length})</h2>
+   <table><thead><tr><th>${T('c_ip')}</th><th>${T('c_device')}</th><th>${T('c_type')}</th><th>MAC</th><th>${T('vendor')}</th><th>${T('c_ports')}</th><th>${T('c_risk')}</th></tr></thead><tbody>
+   ${hs.map(h=>`<tr><td>${h.ip}</td><td>${esc(h.label)}${h.m&&h.m!==h.label?`<br><span style="color:#64748b">${esc(h.m)}</span>`:''}</td><td>${T('t_'+h.type)}</td><td style="font-family:monospace">${h.mac}</td><td>${esc(h.vendor)}</td><td>${(h.p||[]).join(', ')}</td><td>${h.sev?`<span class="rs ${h.sev}">${T('sev_'+h.sev)}</span>`:'—'}</td></tr>`).join('')}</tbody></table>
+   <p style="color:#94a3b8;font-size:11.5px;margin-top:24px">${T('legalFoot')} · v${esc(S.v||'')}</p>
+  </div>`;
+}
+function dl(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();}
+function exportJson(){dl('netmap-report.json',JSON.stringify({generated:new Date().toISOString(),network:S.ssid,score:M.score,grade:M.grade,wifi:S.wifi,internet:S.inet,findings:M.findings.map(f=>({severity:f.sev,id:f.key,title:fText(f,0),fix:fText(f,2),hosts:f.hosts})),devices:M.hosts.map(h=>({ip:h.ip,mac:h.mac,vendor:h.vendor,type:h.type,name:h.label,model:h.m,ports:h.p,risk:h.sev||'ok'})),raw:S},null,2),'application/json');}
+function exportCsv(){const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';dl('netmap-devices.csv','﻿'+['ip,mac,vendor,type,name,model,ports,risk'].concat(M.hosts.map(h=>[h.ip,h.mac,h.vendor,T('t_'+h.type),h.label,h.m,(h.p||[]).join(' '),h.sev||'ok'].map(q).join(','))).join('\n'),'text/csv');}
+
+// =====================================================================
+//  CİHAZ DETAY ÇEKMECESİ
+// =====================================================================
+function openDevice(id){sel=id;renderDrawer();$('#drawer').classList.add('on');
+  document.querySelectorAll('.nd').forEach(g=>g.classList.toggle('sel',g.dataset.id===id));
+  document.querySelectorAll('#devTbl tr[data-ip]').forEach(r=>r.classList.toggle('sel',r.dataset.ip===id));}
+function closeDrawer(){$('#drawer').classList.remove('on');sel=null;document.querySelectorAll('.nd.sel').forEach(g=>g.classList.remove('sel'));}
+function renderDrawer(){
+  const d=$('#drawer');let html='';
+  if(sel==='inet'){const i=S.inet||{};
+    html=`<div class="dh"><div class="ic" style="color:#818cf8">${ico('internet')}</div><div style="flex:1"><b>${T('t_internet')}</b><span class="muted">${i.ok?T('online'):T('noinet')}</span></div><button class="ibtn" onclick="closeDrawer()">${ico('x')}</button></div>
+    <div class="dsec"><div class="kv"><div>${T('pubip')}</div><div class="mono">${esc(i.ip||'—')}</div><div>${T('isp')}</div><div>${esc(i.isp||'—')}</div><div>${lang==='tr'?'Konum':'Location'}</div><div>${esc([i.city,i.country].filter(x=>x).join(', ')||'—')}</div><div>${T('dns')}</div><div class="mono">${(S.dns||[]).filter(x=>x&&x!=='0.0.0.0').join('<br>')}</div></div></div>`;
+  }else if(sel&&sel.indexOf('ap:')===0){const b=sel.slice(3),a=(S.aps||[]).find(x=>x.b===b)||{};
+    html=`<div class="dh"><div class="ic" style="color:${TY.ap[1]}">${ico('ap')}</div><div style="flex:1"><b>${T('t_ap')}</b><span class="muted">${T('mesh')}</span></div><button class="ibtn" onclick="closeDrawer()">${ico('x')}</button></div>
+    <div class="dsec"><div class="kv"><div>${T('ssid')}</div><div>${esc(a.s)}</div><div>${T('bssid')}</div><div class="mono">${b}</div><div>${T('vendor')}</div><div>${esc(vendorOf(b)||T('unknownVendor'))}</div><div>${T('channel')}</div><div>${a.c}</div><div>${T('signal')}</div><div>${bars(a.r)} ${a.r} dBm</div><div>${T('enc')}</div><div>${esc(a.e)}</div></div></div>`;
+  }else{
+    const h=hostBy(sel);if(!h){d.innerHTML='';return;}
+    const c=TY[h.type][1];
+    const webUrl=h.wp?`http://${h.ip}${h.wp!==80?':'+h.wp:''}/`:((h.p||[]).includes(443)?`https://${h.ip}/`:'');
+    html=`<div class="dh"><div class="ic" style="background:${c}14;border-color:${c}44;color:${c}">${ico(TY[h.type][0])}</div><div style="flex:1;min-width:0"><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(h.label)}</b><span class="muted">${T('t_'+h.type)}</span>${h.nw?`<span class="tag new">${T('new')}</span>`:''}${h.sev?` <span class="sev ${h.sev}" style="margin-left:6px">${T('sev_'+h.sev)}</span>`:''}</div><button class="ibtn" onclick="closeDrawer()">${ico('x')}</button></div>
+    <div class="dsec" style="display:flex;gap:8px;flex-wrap:wrap">${webUrl?`<a class="btn sm" href="${webUrl}" target="_blank" rel="noopener">${ico('ext')} ${T('openWeb')}</a>`:''}<button class="btn sm" onclick="navigator.clipboard&&navigator.clipboard.writeText('${h.ip}');toast(T('copied'))">${T('copy')}</button></div>
+    <div class="dsec"><h4>${T('identity')}</h4><div class="kv">
+     <div>${T('c_ip')}</div><div class="mono">${h.ip}</div><div>MAC</div><div class="mono">${h.mac}</div>
+     <div>${T('vendor')}</div><div>${esc(h.vendor||(isRandom(h.mac)?T('randMac'):T('unknownVendor')))}</div>
+     ${h.n?`<div>${T('hostname')}</div><div>${esc(h.n)}${h.nb?' <span class="dim">(NetBIOS)</span>':''}</div>`:''}
+     ${h.m?`<div>${T('model')}</div><div>${esc(h.m)}</div>`:''}
+     ${h.s?`<div>${T('services')}</div><div>${esc(h.s)}</div>`:''}
+     ${h.sv?`<div>${T('webserver')}</div><div class="mono">${esc(h.sv)}</div>`:''}
+     ${h.bn?`<div>${T('banner')}</div><div class="mono">${esc(h.bn)}</div>`:''}</div></div>
+    <div class="dsec"><h4>${T('openPorts')} (${(h.p||[]).length})</h4>${(h.p||[]).map(p=>{const k=PORTF[p],sv=k?FD[k][0]:'';return `<div class="prow"><span class="mono">${p}/tcp</span><span>${esc(PN[p]||'')}</span>${sv?`<span class="sev ${sv}">${T('sev_'+sv)}</span>`:'<span></span>'}</div>`;}).join('')||`<div class="muted">${T('noPorts')}</div>`}</div>
+    ${h.risks.length?`<div class="dsec"><h4>${T('findings')} (${h.risks.length})</h4>${h.risks.map(f=>`<div style="border-left:3px solid ${sevColor(f.sev)};padding:6px 0 6px 12px;margin-bottom:12px"><b>${esc(fText(f,0))}</b><div class="muted" style="font-size:13px;margin:3px 0">${esc(fText(f,1))}</div><div style="font-size:13px;color:#86efac">→ ${esc(fText(f,2))}</div></div>`).join('')}</div>`:''}`;
+  }
+  d.innerHTML=html;
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDrawer();closeModal();}});
+
+// =====================================================================
+//  AYARLAR
+// =====================================================================
+function openSettings(){
+  const m=$('#modal');
+  m.innerHTML=`<div class="mbox"><div class="mh"><b>${T('settings')}</b><span class="sp"></span><button class="ibtn" onclick="closeModal()">${ico('x')}</button></div><div class="mb">
+   <div class="set"><div><b>${T('s_deep')}</b><small>${T('s_deepd')}</small><div class="warn" style="margin-top:8px">${T('s_deepw')}</div></div><label class="sw"><input type="checkbox" id="sDeep" ${S&&S.deep?'checked':''}><i></i></label></div>
+   <div class="set"><div><b>${T('s_mon')}</b><small>${T('s_mond')}</small></div><div style="flex:0 0 120px"><select id="sMon">${[0,5,15,30,60].map(v=>`<option value="${v}" ${S&&S.monitor==v?'selected':''}>${v?v+' '+T('min'):T('off')}</option>`).join('')}</select></div></div>
+   <div class="set"><div><b>${T('s_lang')}</b></div><div class="seg"><button class="${lang==='tr'?'on':''}" onclick="setLang('tr')">Türkçe</button><button class="${lang==='en'?'on':''}" onclick="setLang('en')">English</button></div></div>
+   <div class="set"><div><b>${T('s_hist')}</b><small>${T('s_histd')}</small></div><button class="btn sm" onclick="api('/api/settings',{method:'POST',body:new URLSearchParams({resetKnown:1})});toast('✓')">${T('reset')}</button></div>
+   <div class="set"><div><b>${T('s_net')}: ${esc(S?S.ssid:'')}</b><small>${T('s_netd')}</small></div><button class="btn sm" onclick="changeNet()">${T('change')}</button></div>
+   <div class="set"><div><b>${T('s_about')}</b><small>${T('firmware')}: v${esc(S?S.v:'')} · ${T('apAddr')}: http://192.168.4.1 (${esc(S?S.apSsid:'')})${S&&S.self?' · http://'+esc(S.self)+' · http://agharitasi.local':''}</small></div></div>
+   <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn" onclick="closeModal()">${T('close')}</button><button class="btn pri" onclick="saveSettings()">${T('save')}</button></div>
+  </div></div>`;
+  m.classList.add('on');
+}
+function closeModal(){$('#modal').classList.remove('on');}
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();});
+async function saveSettings(){
+  await api('/api/settings',{method:'POST',body:new URLSearchParams({deep:$('#sDeep').checked?1:0,monitor:$('#sMon').value})});
+  closeModal();toast('✓ '+T('save'));
+}
+function setLang(l){lang=l;$('#view').innerHTML='';try{localStorage.setItem('nm_lang',l)}catch(e){};document.documentElement.lang=l;lastSig='';known=new Set(M?M.hosts.map(h=>h.ip).concat(['inet']):[]);if(S){M=analyze();render();}if($('#modal').classList.contains('on'))openSettings();if(setupShown){setupShown='';render();}}
+function toggleLang(){setLang(lang==='tr'?'en':'tr');}
+async function changeNet(){
+  if(S&&!S.viaAp&&!confirm(T('leaveNet',{ap:S.apSsid||'AgHaritasi'}))) return;
+  await api('/api/forget',{method:'POST'});closeModal();lastSig='';known=new Set();sel=null;setupShown='';
+}
+
+// =====================================================================
+//  KURULUM EKRANI
+// =====================================================================
+function showSetup(mode){
+  $('#app').style.display='none';$('#setup').style.display='grid';
+  const c=$('#setupCard');
+  if(mode==='conn'){
+    if(!connectSince)connectSince=Date.now();
+    const slow=Date.now()-connectSince>25000,key='conn'+slow;
+    if(setupShown===key) return; setupShown=key;
+    c.innerHTML=`<div class="ch">${T('connT')}</div><div class="spin"></div><p style="text-align:center"><b>${esc(S.ssid)}</b></p>${slow?`<div class="warn">${T('connSlow')}</div><p style="text-align:center"><button class="btn" onclick="changeNet()">${T('otherNet')}</button></p>`:''}`;
+    return;
+  }
+  connectSince=0;
+  if(setupShown==='cfg') return; setupShown='cfg';
+  c.innerHTML=`<div class="ch">${T('setupT')}</div><p class="muted" style="margin-top:0">${T('setupD')}</p>
+   <div id="nets"><div class="spin"></div></div>
+   <label class="muted" style="font-size:12.5px">${T('ssid')}<input class="inp" id="fS" maxlength="32" style="margin:6px 0 12px"></label>
+   <label class="muted" style="font-size:12.5px">${T('pass')}<input class="inp" id="fP" type="password" maxlength="64" style="margin:6px 0 12px"></label>
+   <div class="warn" style="margin-bottom:12px">${T('legal')}</div>
+   <div style="display:flex;gap:8px"><button class="btn pri" style="flex:1;justify-content:center" onclick="saveNet()">${T('connect')}</button><button class="btn" onclick="loadNets()">${ico('scan')} ${T('refresh')}</button></div>
+   <div style="text-align:center;margin-top:14px"><button class="btn sm" onclick="toggleLang()">${ico('lang')} ${lang==='tr'?'English':'Türkçe'}</button></div>`;
+  loadNets();
+}
+async function loadNets(){
+  const box=$('#nets');if(!box)return;box.innerHTML='<div class="spin"></div>';
+  try{const ns=await api('/api/nets'),seen=new Set();
+    box.innerHTML=ns.filter(n=>n.s&&!seen.has(n.s)&&seen.add(n.s)).sort((a,b)=>b.r-a.r).map(n=>`<div class="netrow" data-s="${esc(n.s)}">${bars(n.r)}<span style="flex:1">${esc(n.s)}</span><span class="sev ${n.e==='OPEN'?'crit':'info'}">${n.e==='OPEN'?'OPEN':'🔒 '+n.e}</span></div>`).join('')||`<div class="muted">—</div>`;
+    box.querySelectorAll('.netrow').forEach(r=>r.onclick=()=>{box.querySelectorAll('.netrow').forEach(x=>x.classList.remove('on'));r.classList.add('on');$('#fS').value=r.dataset.s;$('#fP').focus();});
+  }catch(e){box.innerHTML='<div class="muted">—</div>';}
+}
+async function saveNet(){
+  const ssid=$('#fS').value.trim(),pass=$('#fP').value;if(!ssid){$('#fS').focus();return;}
+  await api('/api/save',{method:'POST',body:new URLSearchParams({ssid,pass})});setupShown='';known=new Set();autoFit=true;
+}
+
+// =====================================================================
+//  DEMO VERİSİ  (panel.html?demo)
+// =====================================================================
+const Demo={t0:Date.now(),cfg:location.search.indexOf('setup')<0,ssid:'Ev_Agi',deep:true,monitor:15,
+ oui:{'001478':'TP-Link','8841FC':'AirTies','001320':'Intel','000A27':'Apple','0007AB':'Samsung','00014A':'Sony','00041F':'Sony','007147':'Amazon','085411':'Hikvision','381A52':'Epson','B827EB':'Raspberry Pi','083A8D':'Espressif','083AF2':'Espressif','001788':'Philips/Signify','001132':'Synology','009EC8':'Xiaomi'},
+ H:[
+  {ip:'192.168.1.1',mac:'00:14:78:A1:22:30',p:[53,80,1900,49152],n:'',m:'TP-Link Archer C6 AC1200',sv:'TP-LINK HTTPD/1.0',f:16|32|128,wp:80},
+  {ip:'192.168.1.2',mac:'88:41:FC:5D:10:02',p:[53,80],m:'AirTies Air 4960X',sv:'lighttpd',wp:80},
+  {ip:'192.168.1.10',mac:'00:13:20:7A:10:4E',p:[135,139,445,3389],n:'DESKTOP-7KQ2M',nb:1},
+  {ip:'192.168.1.11',mac:'00:0A:27:22:AB:01',p:[445,7000],n:'MacBook-Pro',s:'airplay,companion-link,smb'},
+  {ip:'192.168.1.20',mac:'A6:3B:11:9D:20:7C',p:[62078],n:'iPhone'},
+  {ip:'192.168.1.21',mac:'6A:1F:93:0C:55:E2',p:[]},
+  {ip:'192.168.1.22',mac:'00:07:AB:33:21:90',p:[],n:'Galaxy-S23'},
+  {ip:'192.168.1.30',mac:'00:01:4A:AA:BB:CC',p:[8008,8009,8443],n:'Salon-TV',m:'Sony BRAVIA KD-55X80K',s:'googlecast'},
+  {ip:'192.168.1.31',mac:'00:04:1F:12:34:56',p:[],n:'PS5-Salon'},
+  {ip:'192.168.1.32',mac:'00:71:47:9A:00:11',p:[],n:'Echo-Dot'},
+  {ip:'192.168.1.33',mac:'00:9E:C8:90:13:AA',p:[5555,8008,8009],n:'MiBox-4K',s:'googlecast'},
+  {ip:'192.168.1.40',mac:'08:54:11:71:9A:02',p:[80,443,554,8000],m:'HIKVISION DS-2CD1043G0',sv:'App-webs/',f:8|128,wp:80},
+  {ip:'192.168.1.41',mac:'00:12:41:00:AB:CD',p:[23,80,554,34567],m:'NETSurveillance WEB',bn:'telnet: LocalHost login:',f:4|64|128|1,cr:'admin/(bos)',wp:80},
+  {ip:'192.168.1.50',mac:'38:1A:52:44:01:9F',p:[80,443,515,631,9100],n:'EPSON-ET2810',m:'EPSON ET-2810 Series',s:'ipp,printer,http',wp:80},
+  {ip:'192.168.1.60',mac:'B8:27:EB:0E:77:41',p:[22,1883,8123],n:'homeassistant',m:'Home Assistant',bn:'SSH-2.0-OpenSSH_7.9p1 Raspbian-10',s:'http,esphomelib'},
+  {ip:'192.168.1.61',mac:'08:3A:8D:9B:3C:10',p:[80],n:'priz-salon',m:'Tasmota',sv:'Tasmota/13.1.0',wp:80},
+  {ip:'192.168.1.62',mac:'00:17:88:4F:20:11',p:[80,443],n:'Philips-hue',m:'Philips hue bridge 2015',s:'hap',f:32},
+  {ip:'192.168.1.70',mac:'00:11:32:AB:CD:EF',p:[21,22,80,139,443,445,5000,5001],n:'DiskStation',m:'Synology DS220+',bn:'220 Synology FTP server ready.',f:2|32,wp:5000},
+  {ip:'192.168.1.90',mac:'00:1A:2B:3C:4D:5E',p:[]},
+  {ip:'192.168.1.99',mac:'08:3A:F2:12:34:56',p:[],n:'AgHaritasi',me:1},
+  {ip:'192.168.1.120',mac:'7A:02:C1:33:6E:11',p:[],nw:1}],
+ A:[{s:'Ev_Agi',b:'00:14:78:A1:22:31',c:6,r:-54,e:'WPA2',w:1,t:0,h:0},{s:'Ev_Agi',b:'88:41:FC:5D:10:03',c:6,r:-63,e:'WPA2',w:0,t:0,h:0},{s:'Ev_Agi',b:'C2:9A:44:10:7E:01',c:11,r:-70,e:'OPEN',w:0,t:0,h:0},
+  {s:'TurkTelekom_ZT3V',b:'00:9E:C8:11:22:33',c:1,r:-71,e:'WPA2',w:1,t:0,h:0},{s:'SUPERONLINE_WiFi_4512',b:'00:07:AB:55:66:77',c:6,r:-74,e:'WPA2',w:1,t:0,h:0},{s:'Komsu_5',b:'00:14:78:99:88:77',c:11,r:-77,e:'WPA2',w:0,t:0,h:0},
+  {s:'DIRECT-7A-HP M28',b:'7A:2B:3C:4D:5E:6F',c:6,r:-80,e:'WPA2',w:0,t:0,h:0},{s:'Misafir',b:'00:0A:27:33:44:55',c:1,r:-68,e:'OPEN',w:0,t:0,h:0},{s:'',b:'02:11:22:33:44:55',c:9,r:-83,e:'WPA2',w:0,t:0,h:1},
+  {s:'VodafoneNet-8K2L',b:'00:01:4A:66:77:88',c:3,r:-84,e:'WPA2',w:0,t:0,h:0},{s:'TTNET_ZyXEL_PR7Y',b:'00:13:20:44:55:66',c:6,r:-82,e:'WPA',w:1,t:1,h:0},{s:'Kat2',b:'00:71:47:12:12:12',c:6,r:-79,e:'WPA2',w:0,t:0,h:0}],
+ api(path,opt){
+  const t=(Date.now()-this.t0)/1000,ok=v=>Promise.resolve(v);
+  if(path==='/api/rescan'){this.t0=Date.now();return ok({ok:true});}
+  if(path==='/api/forget'){this.cfg=false;return ok({ok:true});}
+  if(path==='/api/save'){this.cfg=true;this.t0=Date.now()+3000;this.ssid=opt.body.get('ssid');return ok({ok:true});}
+  if(path==='/api/settings'){const b=opt.body;if(b.has('deep'))this.deep=b.get('deep')==='1';if(b.has('monitor'))this.monitor=+b.get('monitor');return ok({ok:true});}
+  if(path==='/api/nets') return new Promise(r=>setTimeout(()=>r(this.A.map(a=>({s:a.s,r:a.r,e:a.e}))),500));
+  const P=['wifi','arp','ssdp','ports','banner','deep','upnp','netbios','mdns','analyze'],TT=[2,11,13,20,23,25,26,27,30,31];
+  const pi=TT.findIndex(x=>t<x),phase=t<0?'connecting':pi<0?'done':P[pi],tEnd=TT[TT.length-1];
+  const st={v:'2.0.0',phase,progress:Math.max(0,Math.min(100,Math.round(t/tEnd*100))),ssid:this.ssid,connected:this.cfg&&t>=0,viaAp:true,deep:this.deep,scanDeep:true,monitor:this.monitor,
+   up:3600+Math.floor(t),scanNo:3,elapsed:Math.max(0,Math.floor(Math.min(t,tEnd))),doneAgo:Math.max(0,Math.floor(t-tEnd)),apSsid:'AgHaritasi',
+   self:'192.168.1.99',gw:'192.168.1.1',mask:'255.255.255.0',bssid:'00:14:78:A1:22:31',dns:['192.168.1.1','0.0.0.0'],
+   inet:{ok:t>1,ip:'203.0.113.42',isp:'Turk Telekom',city:'Istanbul',country:'Turkey'},
+   wifi:{rssi:-54,ch:6,enc:'WPA2',wps:true,tkip:false,nets:12,chs:[2,0,1,0,0,6,0,0,1,0,2,0,0]},aps:t>1?this.A:[],
+   events:[{u:3600+Math.floor(t)-2,k:4,d:'derin'},{u:3000,k:5,d:'20 cihaz, 0 yeni'},{u:2990,k:6,d:'192.168.1.120 7A:02:C1:33:6E:11'},{u:60,k:2,d:'192.168.1.99'},{u:3,k:1,d:'v2.0.0'}],hosts:[]};
+  if(!this.cfg){st.phase='nocfg';return ok(st);}
+  if(t<0){st.connected=false;return ok(st);}
+  const after=k=>pi<0||P.indexOf(k)<pi;
+  const n=t<TT[0]?0:Math.min(this.H.length,Math.ceil((t-TT[0])/(TT[1]-TT[0])*this.H.length));
+  st.hosts=this.H.filter((h,i)=>h.me||i<n).map(h=>({ip:h.ip,mac:h.mac,n:(h.me||(h.nb&&after('ports'))||after('netbios'))?(h.n||''):'',m:after('banner')?(h.m||''):'',sv:after('banner')?(h.sv||''):'',bn:after('banner')?(h.bn||''):'',
+   s:after('mdns')?(h.s||''):'',cr:after('deep')?(h.cr||''):'',f:after('banner')?(h.f||0):((h.f||0)&48),wp:h.wp||0,nb:h.nb||0,me:h.me||0,nw:after('mdns')?(h.nw||0):0,p:after('ports')||(phase==='ports'&&this.H.indexOf(h)<(t-TT[2])/(TT[3]-TT[2])*this.H.length)?(h.p||[]):[]}));
+  return ok(st);
+ }};
+
+// =====================================================================
+//  BAŞLAT
+// =====================================================================
+document.getElementById('navItems').addEventListener('click',e=>{const b=e.target.closest('.nv');if(b)go(b.dataset.v);});
+document.documentElement.lang=lang;
+renderNav();
+loadOui();
+poll();
+</script>
+</body>
+</html>
